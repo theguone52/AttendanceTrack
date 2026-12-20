@@ -1,18 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import type { AttendanceStatus, ClassSession, Subject, TimetableSlot } from '../types/database';
-import { AlertCircle, CheckCircle2, Clock, Plus, RotateCcw, XCircle, Ban } from 'lucide-react';
+import {
+  AlertCircle,
+  Ban,
+  CheckCircle2,
+  Clock,
+  Plus,
+  RotateCcw,
+  XCircle,
+} from 'lucide-react';
 
-function getLocalDateString(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function getDayOfWeekFromDateString(dateStr: string) {
-  const [year, month, day] = dateStr.split('-').map(Number);
-  return new Date(year, month - 1, day).getDay();
+function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function formatTime(time: string) {
@@ -23,10 +27,10 @@ function formatTime(time: string) {
   return `${displayHour}:${minutesStr} ${suffix}`;
 }
 
-const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
 export function AttendanceLogger() {
-  const [selectedDate, setSelectedDate] = useState(getLocalDateString());
+  const todayStr = getTodayDateString();
+  const todayDow = new Date().getDay();
+
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [slots, setSlots] = useState<TimetableSlot[]>([]);
   const [sessions, setSessions] = useState<ClassSession[]>([]);
@@ -38,53 +42,46 @@ export function AttendanceLogger() {
   const [extraStatus, setExtraStatus] = useState<AttendanceStatus>('present');
   const [addingExtra, setAddingExtra] = useState(false);
 
-  const dayOfWeek = getDayOfWeekFromDateString(selectedDate);
-
-  async function loadBaseAndDate(dateStr: string) {
+  async function loadToday() {
     setError(null);
     setLoading(true);
     try {
       const [subjectsRes, slotsRes, sessionsRes] = await Promise.all([
         supabase.from('subjects').select('*').order('name', { ascending: true }),
-        supabase.from('timetable_slots').select('*').order('start_time', { ascending: true }),
+        supabase
+          .from('timetable_slots')
+          .select('*')
+          .eq('day_of_week', todayDow)
+          .order('start_time', { ascending: true }),
         supabase
           .from('class_sessions')
           .select('*')
-          .eq('session_date', dateStr)
+          .eq('session_date', todayStr)
           .order('created_at', { ascending: true }),
       ]);
 
-      if (subjectsRes.error) {
-        setError(subjectsRes.error.message);
-      } else {
+      if (subjectsRes.error) setError(subjectsRes.error.message);
+      else {
         const list = (subjectsRes.data as Subject[]) ?? [];
         setSubjects(list);
-        if (list.length > 0 && !extraSubjectId) {
-          setExtraSubjectId(list[0].id);
-        }
+        if (list.length > 0 && !extraSubjectId) setExtraSubjectId(list[0].id);
       }
 
-      if (slotsRes.error) {
-        setError(slotsRes.error.message);
-      } else {
-        setSlots((slotsRes.data as TimetableSlot[]) ?? []);
-      }
+      if (slotsRes.error) setError(slotsRes.error.message);
+      else setSlots((slotsRes.data as TimetableSlot[]) ?? []);
 
-      if (sessionsRes.error) {
-        setError(sessionsRes.error.message);
-      } else {
-        setSessions((sessionsRes.data as ClassSession[]) ?? []);
-      }
+      if (sessionsRes.error) setError(sessionsRes.error.message);
+      else setSessions((sessionsRes.data as ClassSession[]) ?? []);
     } catch {
-      setError('Network error while loading attendance records.');
+      setError('Network error while loading today’s classes.');
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadBaseAndDate(selectedDate);
-  }, [selectedDate]);
+    loadToday();
+  }, []);
 
   async function handleMarkSlot(slot: TimetableSlot, status: AttendanceStatus) {
     setError(null);
@@ -96,7 +93,7 @@ export function AttendanceLogger() {
           {
             subject_id: slot.subject_id,
             slot_id: slot.id,
-            session_date: selectedDate,
+            session_date: todayStr,
             status,
           },
           { onConflict: 'slot_id,session_date' }
@@ -112,19 +109,16 @@ export function AttendanceLogger() {
       const saved = data as ClassSession;
       setSessions((prev) => {
         const exists = prev.some((s) => s.slot_id === slot.id);
-        if (exists) {
-          return prev.map((s) => (s.slot_id === slot.id ? saved : s));
-        }
-        return [...prev, saved];
+        return exists ? prev.map((s) => (s.slot_id === slot.id ? saved : s)) : [...prev, saved];
       });
     } catch {
-      setError('Network error while saving attendance. Please try again.');
+      setError('Network error while saving attendance.');
     } finally {
       setSavingKey(null);
     }
   }
 
-  async function handleDeleteSession(session: ClassSession) {
+  async function handleClearSession(session: ClassSession) {
     setError(null);
     setSavingKey(session.slot_id ?? session.id);
     try {
@@ -140,20 +134,16 @@ export function AttendanceLogger() {
 
       setSessions((prev) => prev.filter((item) => item.id !== session.id));
     } catch {
-      setError('Network error while clearing attendance entry.');
+      setError('Network error while clearing entry.');
     } finally {
       setSavingKey(null);
     }
   }
 
-  async function handleAddExtraClass(e: FormEvent) {
+  async function handleAddExtra(e: FormEvent) {
     e.preventDefault();
+    if (!extraSubjectId) return;
     setError(null);
-    if (!extraSubjectId) {
-      setError('Please select a subject for the extra class.');
-      return;
-    }
-
     setAddingExtra(true);
     try {
       const { data, error: insertError } = await supabase
@@ -161,7 +151,7 @@ export function AttendanceLogger() {
         .insert({
           subject_id: extraSubjectId,
           slot_id: null,
-          session_date: selectedDate,
+          session_date: todayStr,
           status: extraStatus,
         })
         .select()
@@ -181,7 +171,6 @@ export function AttendanceLogger() {
   }
 
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
-  const daySlots = slots.filter((s) => s.day_of_week === dayOfWeek);
   const slotSessionMap = new Map(
     sessions.filter((s) => s.slot_id !== null).map((s) => [s.slot_id as string, s])
   );
@@ -189,34 +178,6 @@ export function AttendanceLogger() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            Daily Attendance — {DAY_NAMES[dayOfWeek]}
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Select any date to log or update attendance. Cancelled classes do not count as held.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"
-          />
-          {selectedDate !== getLocalDateString() && (
-            <button
-              type="button"
-              onClick={() => setSelectedDate(getLocalDateString())}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 transition"
-            >
-              Today
-            </button>
-          )}
-        </div>
-      </section>
-
       {error && (
         <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
@@ -224,203 +185,186 @@ export function AttendanceLogger() {
         </div>
       )}
 
-      {loading ? (
-        <div className="rounded-xl bg-white border border-slate-200 p-6 text-center text-sm text-slate-500">
-          Loading schedule...
+      <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Today’s Classes</h2>
+          <p className="text-xs text-slate-500">
+            Log today’s attendance here. To view past dates, use Jump to Date in the sidebar.
+          </p>
         </div>
-      ) : (
-        <>
-          <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">Scheduled Classes</h3>
-            {daySlots.length === 0 ? (
-              <p className="text-sm text-slate-500 py-2">
-                No classes scheduled for {DAY_NAMES[dayOfWeek]}. You can log an extra class below.
-              </p>
-            ) : (
-              <ul className="divide-y divide-slate-100">
-                {daySlots.map((slot) => {
-                  const subject = subjectMap.get(slot.subject_id);
-                  const session = slotSessionMap.get(slot.id);
-                  const isLab = subject?.type === 'lab';
-                  const isBusy = savingKey === slot.id;
 
-                  return (
-                    <li
-                      key={slot.id}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+        {loading ? (
+          <p className="text-sm text-slate-500 py-6 text-center">Loading schedule...</p>
+        ) : slots.length === 0 ? (
+          <p className="text-sm text-slate-500 py-6 text-center">
+            No classes scheduled for today.
+          </p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {slots.map((slot) => {
+              const subject = subjectMap.get(slot.subject_id);
+              const session = slotSessionMap.get(slot.id);
+              const isLab = subject?.type === 'lab';
+              const isBusy = savingKey === slot.id;
+
+              return (
+                <li
+                  key={slot.id}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-slate-900 truncate">
+                        {subject?.name ?? 'Unknown'}
+                      </span>
+                      <span
+                        className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                          isLab
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-indigo-50 text-indigo-700'
+                        }`}
+                      >
+                        {isLab ? 'Lab' : 'Theory'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" />
+                      {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleMarkSlot(slot, 'present')}
+                      className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition ${
+                        session?.status === 'present'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                      }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-slate-900 truncate">
-                            {subject?.name ?? 'Unknown Subject'}
-                          </span>
-                          <span
-                            className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
-                              isLab
-                                ? 'bg-emerald-50 text-emerald-700'
-                                : 'bg-indigo-50 text-indigo-700'
-                            }`}
-                          >
-                            {isLab ? 'Lab' : 'Theory'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                          <Clock className="w-3 h-3" />
-                          {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleMarkSlot(slot, 'present')}
-                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition disabled:opacity-60 ${
-                            session?.status === 'present'
-                              ? 'bg-emerald-600 text-white border-emerald-600'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50 hover:text-emerald-700'
-                          }`}
-                        >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          Present
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleMarkSlot(slot, 'absent')}
-                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition disabled:opacity-60 ${
-                            session?.status === 'absent'
-                              ? 'bg-red-600 text-white border-red-600'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50 hover:text-red-700'
-                          }`}
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          Absent
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleMarkSlot(slot, 'cancelled')}
-                          className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition disabled:opacity-60 ${
-                            session?.status === 'cancelled'
-                              ? 'bg-slate-700 text-white border-slate-700'
-                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                          }`}
-                        >
-                          <Ban className="w-3.5 h-3.5" />
-                          Cancelled
-                        </button>
-                        {session && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleDeleteSession(session)}
-                            aria-label="Clear attendance"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-
-          <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
-            <h3 className="text-sm font-semibold text-slate-900">Log Extra / Unscheduled Class</h3>
-
-            {subjects.length === 0 ? (
-              <p className="text-xs text-slate-500">Add a subject first to log extra classes.</p>
-            ) : (
-              <form onSubmit={handleAddExtraClass} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-                <div className="sm:col-span-6">
-                  <label htmlFor="extra-subject" className="block text-xs font-medium text-slate-600 mb-1">
-                    Subject
-                  </label>
-                  <select
-                    id="extra-subject"
-                    value={extraSubjectId}
-                    onChange={(e) => setExtraSubjectId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.type === 'lab' ? 'Lab' : 'Theory'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-3">
-                  <label htmlFor="extra-status" className="block text-xs font-medium text-slate-600 mb-1">
-                    Status
-                  </label>
-                  <select
-                    id="extra-status"
-                    value={extraStatus}
-                    onChange={(e) => setExtraStatus(e.target.value as AttendanceStatus)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="present">Present</option>
-                    <option value="absent">Absent</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-3">
-                  <button
-                    type="submit"
-                    disabled={addingExtra}
-                    className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 transition"
-                  >
-                    <Plus className="w-4 h-4" />
-                    {addingExtra ? 'Logging...' : 'Log Extra'}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {extraSessions.length > 0 && (
-              <ul className="divide-y divide-slate-100 pt-2">
-                {extraSessions.map((session) => {
-                  const subject = subjectMap.get(session.subject_id);
-                  const isLab = subject?.type === 'lab';
-                  return (
-                    <li key={session.id} className="py-2 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-medium text-slate-900 truncate">
-                          {subject?.name ?? 'Unknown Subject'}
-                        </span>
-                        <span
-                          className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
-                            isLab
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : 'bg-indigo-50 text-indigo-700'
-                          }`}
-                        >
-                          {isLab ? 'Lab' : 'Theory'}
-                        </span>
-                        <span className="text-xs text-slate-500 capitalize">({session.status})</span>
-                      </div>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Present
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleMarkSlot(slot, 'absent')}
+                      className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition ${
+                        session?.status === 'absent'
+                          ? 'bg-red-600 text-white border-red-600'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
+                      }`}
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      Absent
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleMarkSlot(slot, 'cancelled')}
+                      className={`flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium border transition ${
+                        session?.status === 'cancelled'
+                          ? 'bg-slate-700 text-white border-slate-700'
+                          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      Cancelled
+                    </button>
+                    {session && (
                       <button
                         type="button"
-                        onClick={() => handleDeleteSession(session)}
-                        aria-label="Remove extra class"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition"
+                        disabled={isBusy}
+                        onClick={() => handleClearSession(session)}
+                        aria-label="Clear status"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
                       </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        </>
-      )}
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="rounded-xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
+        <h2 className="text-base font-semibold text-slate-900">Extra Class Today</h2>
+
+        {subjects.length > 0 && (
+          <form onSubmit={handleAddExtra} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+            <div className="sm:col-span-6">
+              <label htmlFor="extra-subj" className="block text-xs font-medium text-slate-600 mb-1">
+                Subject
+              </label>
+              <select
+                id="extra-subj"
+                value={extraSubjectId}
+                onChange={(e) => setExtraSubjectId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                {subjects.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.type === 'lab' ? 'Lab' : 'Theory'})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-3">
+              <label htmlFor="extra-st" className="block text-xs font-medium text-slate-600 mb-1">
+                Status
+              </label>
+              <select
+                id="extra-st"
+                value={extraStatus}
+                onChange={(e) => setExtraStatus(e.target.value as AttendanceStatus)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="present">Present</option>
+                <option value="absent">Absent</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+            </div>
+            <div className="sm:col-span-3">
+              <button
+                type="submit"
+                disabled={addingExtra}
+                className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+              >
+                <Plus className="w-4 h-4" />
+                {addingExtra ? 'Adding...' : 'Log Extra'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {extraSessions.length > 0 && (
+          <ul className="divide-y divide-slate-100">
+            {extraSessions.map((session) => {
+              const subject = subjectMap.get(session.subject_id);
+              return (
+                <li key={session.id} className="py-2 flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-slate-900">
+                    {subject?.name ?? 'Unknown'}{' '}
+                    <span className="text-xs text-slate-500 capitalize">({session.status})</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleClearSession(session)}
+                    className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

@@ -1,11 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
-import type { AttendanceStatus, ClassSession, Subject, TimetableSlot } from '../types/database';
+import type {
+  AttendanceStatus,
+  ClassSession,
+  OnDutyEntry,
+  Subject,
+  TimetableSlot,
+} from '../types/database';
 import {
   AlertCircle,
   Ban,
   CheckCircle2,
   Clock,
+  Pencil,
   Plus,
   RotateCcw,
   X,
@@ -20,6 +27,14 @@ interface DaySummaryModalProps {
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+function getTodayDateString() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 function getDayOfWeekFromDateString(dateStr: string) {
   const [year, month, day] = dateStr.split('-').map(Number);
   return new Date(year, month - 1, day).getDay();
@@ -27,8 +42,12 @@ function getDayOfWeekFromDateString(dateStr: string) {
 
 function formatReadableDate(dateStr: string) {
   const [year, month, day] = dateStr.split('-').map(Number);
-  const d = new Date(year, month - 1, day);
-  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  return new Date(year, month - 1, day).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 function formatTime(time: string) {
@@ -40,9 +59,13 @@ function formatTime(time: string) {
 }
 
 export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModalProps) {
+  const todayStr = getTodayDateString();
+  const [isEditing, setIsEditing] = useState(false);
+
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [slots, setSlots] = useState<TimetableSlot[]>([]);
   const [sessions, setSessions] = useState<ClassSession[]>([]);
+  const [odEntries, setOdEntries] = useState<OnDutyEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +80,7 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
     setError(null);
     setLoading(true);
     try {
-      const [subjectsRes, slotsRes, sessionsRes] = await Promise.all([
+      const [subjectsRes, slotsRes, sessionsRes, odRes] = await Promise.all([
         supabase.from('subjects').select('*').order('name', { ascending: true }),
         supabase.from('timetable_slots').select('*').order('start_time', { ascending: true }),
         supabase
@@ -65,29 +88,27 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
           .select('*')
           .eq('session_date', dateStr)
           .order('created_at', { ascending: true }),
+        supabase
+          .from('on_duty_entries')
+          .select('*')
+          .eq('od_date', dateStr)
+          .order('start_time', { ascending: true }),
       ]);
 
-      if (subjectsRes.error) {
-        setError(subjectsRes.error.message);
-      } else {
+      if (subjectsRes.error) setError(subjectsRes.error.message);
+      else {
         const list = (subjectsRes.data as Subject[]) ?? [];
         setSubjects(list);
-        if (list.length > 0 && !extraSubjectId) {
-          setExtraSubjectId(list[0].id);
-        }
+        if (list.length > 0 && !extraSubjectId) setExtraSubjectId(list[0].id);
       }
 
-      if (slotsRes.error) {
-        setError(slotsRes.error.message);
-      } else {
-        setSlots((slotsRes.data as TimetableSlot[]) ?? []);
-      }
+      if (slotsRes.error) setError(slotsRes.error.message);
+      else setSlots((slotsRes.data as TimetableSlot[]) ?? []);
 
-      if (sessionsRes.error) {
-        setError(sessionsRes.error.message);
-      } else {
-        setSessions((sessionsRes.data as ClassSession[]) ?? []);
-      }
+      if (sessionsRes.error) setError(sessionsRes.error.message);
+      else setSessions((sessionsRes.data as ClassSession[]) ?? []);
+
+      if (!odRes.error) setOdEntries((odRes.data as OnDutyEntry[]) ?? []);
     } catch {
       setError('Network error while loading date details.');
     } finally {
@@ -96,6 +117,7 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
   }
 
   useEffect(() => {
+    setIsEditing(false);
     loadDate(date);
   }, [date]);
 
@@ -193,6 +215,12 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
   );
   const extraSessions = sessions.filter((s) => s.slot_id === null);
 
+  function getMatchingOd(slot: TimetableSlot) {
+    return odEntries.find(
+      (od) => slot.start_time < od.end_time && slot.end_time > od.start_time
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
       <div
@@ -205,20 +233,27 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200">
           <div>
             <h3 className="text-base font-bold text-slate-900">{formatReadableDate(date)}</h3>
-            <p className="text-xs text-slate-500">View and edit classes for this day</p>
+            <p className="text-xs text-slate-500">
+              {isEditing ? 'Editing enabled for this day' : 'Read-only summary'}
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <input
               type="date"
+              max={todayStr}
               value={date}
-              onChange={(e) => onDateChange(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value && e.target.value <= todayStr) {
+                  onDateChange(e.target.value);
+                }
+              }}
               className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
             <button
               type="button"
               onClick={onClose}
               aria-label="Close day summary"
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
             >
               <X className="w-4 h-4" />
             </button>
@@ -248,13 +283,14 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
                     {daySlots.map((slot) => {
                       const subject = subjectMap.get(slot.subject_id);
                       const session = slotSessionMap.get(slot.id);
+                      const odMatch = getMatchingOd(slot);
                       const isLab = subject?.type === 'lab';
                       const isBusy = savingKey === slot.id;
 
                       return (
                         <li key={slot.id} className="py-3 space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap min-w-0">
                               <span className="text-sm font-semibold text-slate-900 truncate">
                                 {subject?.name ?? 'Unknown'}
                               </span>
@@ -267,6 +303,17 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
                               >
                                 {isLab ? 'Lab' : 'Theory'}
                               </span>
+                              {odMatch && (
+                                <span
+                                  className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
+                                    odMatch.status === 'approved'
+                                      ? 'bg-sky-50 text-sky-700'
+                                      : 'bg-amber-50 text-amber-700'
+                                  }`}
+                                >
+                                  OD · {odMatch.status === 'approved' ? 'Approved' : 'Unapproved'}
+                                </span>
+                              )}
                             </div>
                             <span className="text-xs text-slate-500 flex items-center gap-1 shrink-0">
                               <Clock className="w-3 h-3" />
@@ -274,131 +321,160 @@ export function DaySummaryModal({ date, onDateChange, onClose }: DaySummaryModal
                             </span>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleMarkSlot(slot, 'present')}
-                              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border transition ${
-                                session?.status === 'present'
-                                  ? 'bg-emerald-600 text-white border-emerald-600'
-                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
-                              }`}
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              Present
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleMarkSlot(slot, 'absent')}
-                              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border transition ${
-                                session?.status === 'absent'
-                                  ? 'bg-red-600 text-white border-red-600'
-                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
-                              }`}
-                            >
-                              <XCircle className="w-3.5 h-3.5" />
-                              Absent
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => handleMarkSlot(slot, 'cancelled')}
-                              className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border transition ${
-                                session?.status === 'cancelled'
-                                  ? 'bg-slate-700 text-white border-slate-700'
-                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
-                              }`}
-                            >
-                              <Ban className="w-3.5 h-3.5" />
-                              Cancelled
-                            </button>
-                            {session && (
+                          {isEditing ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 disabled={isBusy}
+                                onClick={() => handleMarkSlot(slot, 'present')}
+                                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border transition ${
+                                  session?.status === 'present'
+                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                                }`}
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                Present
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleMarkSlot(slot, 'absent')}
+                                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border transition ${
+                                  session?.status === 'absent'
+                                    ? 'bg-red-600 text-white border-red-600'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-red-50'
+                                }`}
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                                Absent
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleMarkSlot(slot, 'cancelled')}
+                                className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border transition ${
+                                  session?.status === 'cancelled'
+                                    ? 'bg-slate-700 text-white border-slate-700'
+                                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                }`}
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                Cancelled
+                              </button>
+                              {session && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleDeleteSession(session)}
+                                  aria-label="Clear status"
+                                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <p className="text-xs font-medium text-slate-600 capitalize">
+                              Status: {session?.status ?? 'Not marked'}
+                            </p>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {(extraSessions.length > 0 || isEditing) && (
+                <div className="space-y-2 pt-2 border-t border-slate-100">
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    Extra Classes
+                  </h4>
+
+                  {isEditing && subjects.length > 0 && (
+                    <form onSubmit={handleAddExtra} className="flex flex-wrap gap-2 items-center">
+                      <select
+                        value={extraSubjectId}
+                        onChange={(e) => setExtraSubjectId(e.target.value)}
+                        className="flex-1 min-w-[140px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                      >
+                        {subjects.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name} ({s.type === 'lab' ? 'Lab' : 'Theory'})
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        value={extraStatus}
+                        onChange={(e) => setExtraStatus(e.target.value as AttendanceStatus)}
+                        className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white"
+                      >
+                        <option value="present">Present</option>
+                        <option value="absent">Absent</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                      <button
+                        type="submit"
+                        disabled={addingExtra}
+                        className="flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add
+                      </button>
+                    </form>
+                  )}
+
+                  {extraSessions.length > 0 && (
+                    <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl px-3">
+                      {extraSessions.map((session) => {
+                        const subject = subjectMap.get(session.subject_id);
+                        return (
+                          <li key={session.id} className="py-2 flex items-center justify-between gap-2">
+                            <span className="text-sm font-medium text-slate-900">
+                              {subject?.name ?? 'Unknown'}{' '}
+                              <span className="text-xs text-slate-500 capitalize">
+                                ({session.status})
+                              </span>
+                            </span>
+                            {isEditing && (
+                              <button
+                                type="button"
                                 onClick={() => handleDeleteSession(session)}
-                                aria-label="Clear status"
-                                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                                className="p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50"
                               >
                                 <RotateCcw className="w-3.5 h-3.5" />
                               </button>
                             )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Extra Classes
-                </h4>
-
-                {subjects.length > 0 && (
-                  <form onSubmit={handleAddExtra} className="flex flex-wrap gap-2 items-center">
-                    <select
-                      value={extraSubjectId}
-                      onChange={(e) => setExtraSubjectId(e.target.value)}
-                      className="flex-1 min-w-[140px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      {subjects.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.name} ({s.type === 'lab' ? 'Lab' : 'Theory'})
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={extraStatus}
-                      onChange={(e) => setExtraStatus(e.target.value as AttendanceStatus)}
-                      className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="present">Present</option>
-                      <option value="absent">Absent</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                    <button
-                      type="submit"
-                      disabled={addingExtra}
-                      className="flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      Add
-                    </button>
-                  </form>
-                )}
-
-                {extraSessions.length > 0 && (
-                  <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl px-3">
-                    {extraSessions.map((session) => {
-                      const subject = subjectMap.get(session.subject_id);
-                      return (
-                        <li key={session.id} className="py-2 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-sm">
-                            <span className="font-medium text-slate-900">
-                              {subject?.name ?? 'Unknown'}
-                            </span>
-                            <span className="text-xs text-slate-500 capitalize">
-                              ({session.status})
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSession(session)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
             </>
+          )}
+        </div>
+
+        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+          {!isEditing ? (
+            <button
+              type="button"
+              onClick={() => setIsEditing(true)}
+              className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-slate-800"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              Edit Details
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsEditing(false)}
+              className="rounded-lg bg-emerald-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-emerald-700"
+            >
+              Done Editing
+            </button>
           )}
         </div>
       </div>

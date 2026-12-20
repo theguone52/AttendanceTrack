@@ -68,3 +68,15 @@ export interface Profile {
   section: string | null;
   updated_at: string;
 }
+export type OnDutyStatus = 'approved' | 'unapproved';
+
+export interface OnDutyEntry {
+  id: string;
+  user_id: string;
+  od_date: string;
+  start_time: string;
+  end_time: string;
+  reason: string | null;
+  status: OnDutyStatus;
+  created_at: string;
+}

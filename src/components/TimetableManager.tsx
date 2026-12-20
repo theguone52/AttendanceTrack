@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import type { Subject, TimetableSlot } from '../types/database';
-import { AlertCircle, Plus, Trash2, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Plus, Trash2, X } from 'lucide-react';
 
 const DAYS = [
   { value: 1, short: 'Mon', label: 'Monday' },
@@ -24,6 +24,14 @@ const THEORY_BORDERS = [
   'border-l-amber-500 bg-amber-50/70',
   'border-l-rose-500 bg-rose-50/70',
 ];
+
+interface DraftClassRow {
+  rowId: string;
+  subjectId: string;
+  days: number[];
+  startTime: string;
+  endTime: string;
+}
 
 function timeToMinutes(time: string) {
   const [h, m] = time.split(':').map(Number);
@@ -51,6 +59,16 @@ function getSlotAccent(subject: Subject | undefined) {
   return THEORY_BORDERS[hash % THEORY_BORDERS.length];
 }
 
+function makeDraftRow(defaultSubjectId: string): DraftClassRow {
+  return {
+    rowId: crypto.randomUUID(),
+    subjectId: defaultSubjectId,
+    days: [1],
+    startTime: '09:00',
+    endTime: '10:00',
+  };
+}
+
 interface TimetableManagerProps {
   onSlotsChanged?: () => void;
 }
@@ -62,10 +80,7 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
   const [error, setError] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [subjectId, setSubjectId] = useState('');
-  const [selectedDays, setSelectedDays] = useState<number[]>([1]);
-  const [startTime, setStartTime] = useState('09:00');
-  const [endTime, setEndTime] = useState('10:00');
+  const [drafts, setDrafts] = useState<DraftClassRow[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const [now, setNow] = useState(new Date());
@@ -89,11 +104,7 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
     if (subjectsRes.error) {
       setError(subjectsRes.error.message);
     } else {
-      const list = (subjectsRes.data as Subject[]) ?? [];
-      setSubjects(list);
-      if (list.length > 0 && !subjectId) {
-        setSubjectId(list[0].id);
-      }
+      setSubjects((subjectsRes.data as Subject[]) ?? []);
     }
 
     if (slotsRes.error) {
@@ -108,59 +119,103 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
     loadData();
   }, []);
 
-  function toggleDay(dayValue: number) {
-    setSelectedDays((prev) =>
-      prev.includes(dayValue) ? prev.filter((d) => d !== dayValue) : [...prev, dayValue]
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+
+  function openAddModal() {
+    setError(null);
+    const defaultSubject = subjects[0]?.id ?? '';
+    setDrafts([makeDraftRow(defaultSubject)]);
+    setModalOpen(true);
+  }
+
+  function updateDraft(rowId: string, patch: Partial<DraftClassRow>) {
+    setDrafts((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, ...patch } : r)));
+  }
+
+  function toggleDraftDay(rowId: string, dayValue: number) {
+    setDrafts((prev) =>
+      prev.map((r) => {
+        if (r.rowId !== rowId) return r;
+        const nextDays = r.days.includes(dayValue)
+          ? r.days.filter((d) => d !== dayValue)
+          : [...r.days, dayValue];
+        return { ...r, days: nextDays };
+      })
     );
   }
 
-  async function handleAddSlots(e: FormEvent) {
+  function removeDraft(rowId: string) {
+    setDrafts((prev) => (prev.length === 1 ? prev : prev.filter((r) => r.rowId !== rowId)));
+  }
+
+  function getRowCollisions(row: DraftClassRow): string[] {
+    const warnings: string[] = [];
+    if (row.endTime <= row.startTime) {
+      warnings.push('End time must be after start time.');
+      return warnings;
+    }
+
+    const rowStart = `${row.startTime}:00`;
+    const rowEnd = `${row.endTime}:00`;
+
+    for (const day of row.days) {
+      const dayLabel = DAYS.find((d) => d.value === day)?.short ?? `Day ${day}`;
+
+      const existingConflict = slots.find(
+        (s) => s.day_of_week === day && rowStart < s.end_time && rowEnd > s.start_time
+      );
+      if (existingConflict) {
+        const name = subjectMap.get(existingConflict.subject_id)?.name ?? 'existing class';
+        warnings.push(
+          `${dayLabel}: collides with ${name} (${formatTime(existingConflict.start_time)}–${formatTime(existingConflict.end_time)})`
+        );
+      }
+
+      const draftConflict = drafts.find(
+        (other) =>
+          other.rowId !== row.rowId &&
+          other.days.includes(day) &&
+          other.endTime > other.startTime &&
+          rowStart < `${other.endTime}:00` &&
+          rowEnd > `${other.startTime}:00`
+      );
+      if (draftConflict) {
+        const name = subjectMap.get(draftConflict.subjectId)?.name ?? 'another new entry';
+        warnings.push(`${dayLabel}: collides with new ${name} in this dialog`);
+      }
+    }
+
+    return warnings;
+  }
+
+  const allCollisionMessages = drafts.flatMap((row) => getRowCollisions(row));
+  const hasInvalidDraft =
+    drafts.some((r) => !r.subjectId || r.days.length === 0 || r.endTime <= r.startTime) ||
+    allCollisionMessages.length > 0;
+
+  async function handleSaveAll(e: FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!subjectId) {
-      setError('Add a subject first from the Account sidebar.');
-      return;
-    }
-    if (selectedDays.length === 0) {
-      setError('Select at least one day.');
-      return;
-    }
-    if (endTime <= startTime) {
-      setError('End time must be after start time.');
+    if (hasInvalidDraft) {
+      setError('Resolve all collision flags and incomplete rows before saving.');
       return;
     }
 
-    const newStart = `${startTime}:00`;
-    const newEnd = `${endTime}:00`;
-
-    const conflictingDay = selectedDays.find((day) =>
-      slots.some(
-        (slot) =>
-          slot.day_of_week === day &&
-          newStart < slot.end_time &&
-          newEnd > slot.start_time
-      )
+    const rowsToInsert = drafts.flatMap((row) =>
+      row.days.map((day_of_week) => ({
+        subject_id: row.subjectId,
+        day_of_week,
+        start_time: `${row.startTime}:00`,
+        end_time: `${row.endTime}:00`,
+      }))
     );
-
-    if (conflictingDay !== undefined) {
-      const dayLabel = DAYS.find((d) => d.value === conflictingDay)?.label ?? 'that day';
-      setError(`This time overlaps with an existing class on ${dayLabel}.`);
-      return;
-    }
 
     setSubmitting(true);
     try {
-      const rows = selectedDays.map((day_of_week) => ({
-        subject_id: subjectId,
-        day_of_week,
-        start_time: newStart,
-        end_time: newEnd,
-      }));
-
       const { data, error: insertError } = await supabase
         .from('timetable_slots')
-        .insert(rows)
+        .insert(rowsToInsert)
         .select();
 
       if (insertError) {
@@ -178,7 +233,7 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
       setModalOpen(false);
       onSlotsChanged?.();
     } catch {
-      setError('Network error while adding class slot.');
+      setError('Network error while adding classes.');
     } finally {
       setSubmitting(false);
     }
@@ -205,19 +260,11 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
     onSlotsChanged?.();
   }
 
-  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
   const hasWeekend = slots.some((s) => s.day_of_week === 0 || s.day_of_week === 6);
   const visibleDays = hasWeekend ? DAYS : DAYS.slice(0, 5);
 
-  const minHour = slots.reduce((min, s) => {
-    const h = Math.floor(timeToMinutes(s.start_time) / 60);
-    return Math.min(min, h);
-  }, START_HOUR);
-
-  const maxHour = slots.reduce((max, s) => {
-    const h = Math.ceil(timeToMinutes(s.end_time) / 60);
-    return Math.max(max, h);
-  }, END_HOUR);
+  const minHour = slots.reduce((min, s) => Math.min(min, Math.floor(timeToMinutes(s.start_time) / 60)), START_HOUR);
+  const maxHour = slots.reduce((max, s) => Math.max(max, Math.ceil(timeToMinutes(s.end_time) / 60)), END_HOUR);
 
   const hours = Array.from({ length: maxHour - minHour + 1 }, (_, i) => minHour + i);
   const totalHeight = hours.length * HOUR_HEIGHT;
@@ -233,15 +280,12 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
         <div>
           <h2 className="text-base font-semibold text-slate-900">Timetable Board</h2>
           <p className="text-xs text-slate-500">
-            Weekly period-column view · Click + to schedule classes across multiple days.
+            Weekly period-column view · Add multiple subjects and days in one go.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => {
-            setError(null);
-            setModalOpen(true);
-          }}
+          onClick={openAddModal}
           className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition shrink-0"
         >
           <Plus className="w-4 h-4" />
@@ -381,9 +425,9 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
             aria-hidden="true"
           />
 
-          <div className="relative z-10 w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Add Class to Timetable</h3>
+          <div className="relative z-10 w-full max-w-xl max-h-[85vh] rounded-2xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+              <h3 className="text-base font-bold text-slate-900">Add Classes to Timetable</h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
@@ -393,108 +437,144 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
               </button>
             </div>
 
-            {error && (
-              <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 p-2.5 text-xs text-red-700">
-                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            {subjects.length === 0 ? (
-              <p className="text-sm text-slate-600">
-                No subjects yet. Open your <strong>Account sidebar → Manage Subjects</strong> first.
-              </p>
-            ) : (
-              <form onSubmit={handleAddSlots} className="space-y-4">
-                <div>
-                  <label htmlFor="tt-subject" className="block text-xs font-medium text-slate-600 mb-1">
-                    Subject
-                  </label>
-                  <select
-                    id="tt-subject"
-                    value={subjectId}
-                    onChange={(e) => setSubjectId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.type === 'lab' ? 'Lab' : 'Theory'})
-                      </option>
-                    ))}
-                  </select>
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {error && (
+                <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 p-2.5 text-xs text-red-700">
+                  <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>{error}</span>
                 </div>
+              )}
 
-                <div>
-                  <p className="text-xs font-medium text-slate-600 mb-1.5">
-                    Repeat on days
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {DAYS.map((day) => {
-                      const active = selectedDays.includes(day.value);
-                      return (
-                        <button
-                          key={day.value}
-                          type="button"
-                          onClick={() => toggleDay(day.value)}
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition ${
-                            active
-                              ? 'bg-slate-900 text-white border-slate-900'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
-                          }`}
+              {subjects.length === 0 ? (
+                <p className="text-sm text-slate-600">
+                  No subjects yet. Open your <strong>Account sidebar → Manage Subjects</strong> first.
+                </p>
+              ) : (
+                <form id="batch-timetable-form" onSubmit={handleSaveAll} className="space-y-4">
+                  {drafts.map((row, index) => {
+                    const collisions = getRowCollisions(row);
+                    return (
+                      <div
+                        key={row.rowId}
+                        className={`rounded-xl border p-4 space-y-3 ${
+                          collisions.length > 0
+                            ? 'border-red-300 bg-red-50/40'
+                            : 'border-slate-200 bg-slate-50/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-600">
+                            Class #{index + 1}
+                          </span>
+                          {drafts.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeDraft(row.rowId)}
+                              className="p-1 rounded text-slate-400 hover:text-red-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        <select
+                          value={row.subjectId}
+                          onChange={(e) => updateDraft(row.rowId, { subjectId: e.target.value })}
+                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         >
-                          {day.short}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                          {subjects.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} ({s.type === 'lab' ? 'Lab' : 'Theory'})
+                            </option>
+                          ))}
+                        </select>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="tt-start" className="block text-xs font-medium text-slate-600 mb-1">
-                      Start Time
-                    </label>
-                    <input
-                      id="tt-start"
-                      type="time"
-                      required
-                      value={startTime}
-                      onChange={(e) => setStartTime(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="tt-end" className="block text-xs font-medium text-slate-600 mb-1">
-                      End Time
-                    </label>
-                    <input
-                      id="tt-end"
-                      type="time"
-                      required
-                      value={endTime}
-                      onChange={(e) => setEndTime(e.target.value)}
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    />
-                  </div>
-                </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {DAYS.map((day) => {
+                            const active = row.days.includes(day.value);
+                            return (
+                              <button
+                                key={day.value}
+                                type="button"
+                                onClick={() => toggleDraftDay(row.rowId, day.value)}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                                  active
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                                }`}
+                              >
+                                {day.short}
+                              </button>
+                            );
+                          })}
+                        </div>
 
-                <div className="flex justify-end gap-2 pt-1">
+                        <div className="grid grid-cols-2 gap-3">
+                          <input
+                            type="time"
+                            required
+                            value={row.startTime}
+                            onChange={(e) => updateDraft(row.rowId, { startTime: e.target.value })}
+                            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                          <input
+                            type="time"
+                            required
+                            value={row.endTime}
+                            onChange={(e) => updateDraft(row.rowId, { endTime: e.target.value })}
+                            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          />
+                        </div>
+
+                        {collisions.length > 0 && (
+                          <div className="space-y-1 pt-1">
+                            {collisions.map((msg, i) => (
+                              <p
+                                key={i}
+                                className="flex items-start gap-1.5 text-xs font-medium text-red-700"
+                              >
+                                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                                <span>{msg}</span>
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
                   <button
                     type="button"
-                    onClick={() => setModalOpen(false)}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    onClick={() =>
+                      setDrafts((prev) => [...prev, makeDraftRow(subjects[0]?.id ?? '')])
+                    }
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 py-2.5 text-xs font-semibold text-slate-700 hover:border-slate-500 hover:bg-slate-50 transition"
                   >
-                    Cancel
+                    <Plus className="w-4 h-4" />
+                    Add another subject
                   </button>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="rounded-lg bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    {submitting ? 'Saving...' : 'Add to Timetable'}
-                  </button>
-                </div>
-              </form>
+                </form>
+              )}
+            </div>
+
+            {subjects.length > 0 && (
+              <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  form="batch-timetable-form"
+                  disabled={submitting || hasInvalidDraft}
+                  className="rounded-lg bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {submitting ? 'Saving...' : 'Save All Classes'}
+                </button>
+              </div>
             )}
           </div>
         </div>
