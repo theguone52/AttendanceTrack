@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { SubjectsManager } from './SubjectsManager';
 import { AVATAR_COLORS, AVATAR_SYMBOLS, encodeAvatar, parseAvatar } from '../lib/avatars';
 import type { Profile } from '../types/database';
 import {
   AlertCircle,
+  BookOpen,
+  CalendarSearch,
   CheckCircle2,
   ChevronRight,
   Lock,
@@ -20,18 +23,31 @@ interface ProfileManagerProps {
   isOnboarding?: boolean;
   onSaved: (profile: Profile) => void;
   onClose?: () => void;
+  onOpenDate?: (date: string) => void;
 }
 
-type ActiveModal = 'none' | 'edit-profile' | 'change-password' | 'avatar';
+type ActiveModal = 'none' | 'edit-profile' | 'change-password' | 'avatar' | 'subjects' | 'date';
+
+function getTodayDateString() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export function ProfileManager({
   initialProfile,
   isOnboarding = false,
   onSaved,
   onClose,
+  onOpenDate,
 }: ProfileManagerProps) {
   const { user, signOut } = useAuth();
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
+  const [onboardingStep, setOnboardingStep] = useState<'profile' | 'setup'>('profile');
+  const [savedProfileRef, setSavedProfileRef] = useState<Profile | null>(null);
+  const [jumpDate, setJumpDate] = useState(getTodayDateString());
 
   const initialAvatar = parseAvatar(initialProfile?.avatar_id);
 
@@ -115,9 +131,12 @@ export function ProfileManager({
     try {
       const saved = await saveProfileToDb(encodeAvatar(avatarSymbol, avatarColor));
       if (saved) {
-        onSaved(saved);
-        setProfileMessage('Profile updated.');
-        if (!isOnboarding) {
+        if (isOnboarding) {
+          setSavedProfileRef(saved);
+          setOnboardingStep('setup');
+        } else {
+          onSaved(saved);
+          setProfileMessage('Profile updated.');
           setTimeout(() => {
             setProfileMessage(null);
             setActiveModal('none');
@@ -134,7 +153,6 @@ export function ProfileManager({
   async function handleSaveAvatar(e: FormEvent) {
     e.preventDefault();
     setProfileError(null);
-    setProfileMessage(null);
     setSavingProfile(true);
     try {
       const saved = await saveProfileToDb(encodeAvatar(avatarSymbol, avatarColor));
@@ -203,57 +221,83 @@ export function ProfileManager({
             value={avatarSymbol}
             onChange={(e) => setAvatarSymbol(e.target.value)}
             placeholder=":)"
-            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
       </div>
 
-      <div>
-        <p className="text-xs font-medium text-slate-500 mb-2">Presets</p>
-        <div className="grid grid-cols-6 gap-2">
-          {AVATAR_SYMBOLS.map((sym) => {
-            const active = avatarSymbol === sym;
-            return (
-              <button
-                key={sym}
-                type="button"
-                onClick={() => setAvatarSymbol(sym)}
-                className={`h-9 rounded-lg font-mono text-xs font-semibold border transition ${
-                  active
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
-                }`}
-              >
-                {sym}
-              </button>
-            );
-          })}
-        </div>
+      <div className="grid grid-cols-6 gap-2">
+        {AVATAR_SYMBOLS.map((sym) => (
+          <button
+            key={sym}
+            type="button"
+            onClick={() => setAvatarSymbol(sym)}
+            className={`h-9 rounded-lg font-mono text-xs font-semibold border transition ${
+              avatarSymbol === sym
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+            }`}
+          >
+            {sym}
+          </button>
+        ))}
       </div>
 
-      <div>
-        <p className="text-xs font-medium text-slate-500 mb-2">Color</p>
-        <div className="flex items-center gap-2">
-          {AVATAR_COLORS.map((color) => {
-            const active = avatarColor === color.id;
-            return (
-              <button
-                key={color.id}
-                type="button"
-                onClick={() => setAvatarColor(color.id)}
-                aria-label={color.label}
-                className={`w-8 h-8 rounded-full ${color.bgClass} transition ${
-                  active ? 'ring-2 ring-offset-2 ring-slate-900 scale-105' : 'opacity-80 hover:opacity-100'
-                }`}
-              />
-            );
-          })}
-        </div>
+      <div className="flex items-center gap-2">
+        {AVATAR_COLORS.map((color) => (
+          <button
+            key={color.id}
+            type="button"
+            onClick={() => setAvatarColor(color.id)}
+            aria-label={color.label}
+            className={`w-8 h-8 rounded-full ${color.bgClass} transition ${
+              avatarColor === color.id
+                ? 'ring-2 ring-offset-2 ring-slate-900 scale-105'
+                : 'opacity-80 hover:opacity-100'
+            }`}
+          />
+        ))}
       </div>
     </div>
   );
 
   if (isOnboarding) {
+    if (onboardingStep === 'setup' && savedProfileRef) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+          <div className="w-full max-w-2xl rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-bold text-slate-900">Add Subjects (Optional)</h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Add your Theory and Lab subjects now, or skip and set them up later from your sidebar.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSaved(savedProfileRef)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              >
+                Skip for now
+              </button>
+            </div>
+
+            <SubjectsManager />
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => onSaved(savedProfileRef)}
+                className="rounded-lg bg-slate-900 px-5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+              >
+                Done — Go to Tracker
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
         <div className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 p-6 shadow-sm space-y-5">
@@ -261,7 +305,7 @@ export function ProfileManager({
             <div>
               <h1 className="text-xl font-bold text-slate-900">Complete Your Profile</h1>
               <p className="text-xs text-slate-500 mt-0.5">
-                Pick a symbol avatar and enter your Name &amp; Course to begin.
+                Pick a symbol avatar and enter your Name &amp; Course to get started.
               </p>
             </div>
             <button
@@ -294,11 +338,9 @@ export function ProfileManager({
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Thiyagarajan Yadav"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
-
             <div>
               <label htmlFor="onb-course" className="block text-xs font-medium text-slate-600 mb-1">
                 Course <span className="text-red-500">*</span>
@@ -309,11 +351,9 @@ export function ProfileManager({
                 required
                 value={course}
                 onChange={(e) => setCourse(e.target.value)}
-                placeholder="e.g. B.Tech CSE"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
-
             <div>
               <label htmlFor="onb-roll" className="block text-xs font-medium text-slate-600 mb-1">
                 Roll Number
@@ -327,7 +367,6 @@ export function ProfileManager({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
-
             <div>
               <label htmlFor="onb-college" className="block text-xs font-medium text-slate-600 mb-1">
                 College Name
@@ -341,7 +380,6 @@ export function ProfileManager({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
-
             <div>
               <label htmlFor="onb-sem" className="block text-xs font-medium text-slate-600 mb-1">
                 Semester / Year
@@ -355,7 +393,6 @@ export function ProfileManager({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
-
             <div>
               <label htmlFor="onb-sec" className="block text-xs font-medium text-slate-600 mb-1">
                 Section / Batch
@@ -396,7 +433,7 @@ export function ProfileManager({
 
       <aside className="relative z-10 w-full max-w-xs bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <span className="text-sm font-semibold text-slate-900">Account</span>
+          <span className="text-sm font-semibold text-slate-900">Account &amp; Tools</span>
           <button
             type="button"
             onClick={onClose}
@@ -414,7 +451,6 @@ export function ProfileManager({
               setProfileError(null);
               setActiveModal('avatar');
             }}
-            title="Customize avatar"
             className={`w-20 h-20 rounded-2xl flex items-center justify-center font-mono text-2xl font-bold tracking-tight shadow-sm hover:scale-105 transition ${currentBg}`}
           >
             {previewSymbol}
@@ -426,10 +462,35 @@ export function ProfileManager({
             {initialProfile?.course}
             {initialProfile?.college_name ? ` · ${initialProfile.college_name}` : ''}
           </p>
-          <p className="text-[11px] text-slate-400 mt-0.5 truncate max-w-full">{user?.email}</p>
         </div>
 
-        <div className="flex-1 p-3 space-y-1">
+        <div className="flex-1 p-3 space-y-1 overflow-y-auto">
+          <button
+            type="button"
+            onClick={() => setActiveModal('date')}
+            className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
+          >
+            <span className="flex items-center gap-2.5">
+              <CalendarSearch className="w-4 h-4 text-slate-500" />
+              Jump to Date
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveModal('subjects')}
+            className="w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
+          >
+            <span className="flex items-center gap-2.5">
+              <BookOpen className="w-4 h-4 text-slate-500" />
+              Manage Subjects
+            </span>
+            <ChevronRight className="w-4 h-4 text-slate-400" />
+          </button>
+
+          <div className="my-2 border-t border-slate-100" />
+
           <button
             type="button"
             onClick={() => {
@@ -498,9 +559,15 @@ export function ProfileManager({
             aria-hidden="true"
           />
 
-          <div className="relative z-10 w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4">
+          <div
+            className={`relative z-10 w-full rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4 max-h-[85vh] overflow-y-auto ${
+              activeModal === 'subjects' ? 'max-w-2xl' : 'max-w-md'
+            }`}
+          >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
+                {activeModal === 'date' && 'Jump to Date'}
+                {activeModal === 'subjects' && 'Manage Subjects'}
                 {activeModal === 'avatar' && 'Customize Avatar'}
                 {activeModal === 'edit-profile' && 'Edit Profile'}
                 {activeModal === 'change-password' && 'Change Password'}
@@ -508,19 +575,56 @@ export function ProfileManager({
               <button
                 type="button"
                 onClick={() => setActiveModal('none')}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
+            {activeModal === 'date' && (
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="jump-date" className="block text-xs font-medium text-slate-600 mb-1">
+                    Select any date to view &amp; edit its classes
+                  </label>
+                  <input
+                    id="jump-date"
+                    type="date"
+                    value={jumpDate}
+                    onChange={(e) => setJumpDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal('none')}
+                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveModal('none');
+                      onClose?.();
+                      onOpenDate?.(jumpDate);
+                    }}
+                    className="rounded-lg bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-slate-800"
+                  >
+                    Open Day Summary
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {activeModal === 'subjects' && <SubjectsManager />}
+
             {activeModal === 'avatar' && (
               <form onSubmit={handleSaveAvatar} className="space-y-4">
                 {avatarCustomizer}
-                {profileError && (
-                  <p className="text-xs text-red-600">{profileError}</p>
-                )}
-                <div className="flex justify-end gap-2 pt-1">
+                {profileError && <p className="text-xs text-red-600">{profileError}</p>}
+                <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setActiveModal('none')}
@@ -553,7 +657,6 @@ export function ProfileManager({
                     <span>{profileMessage}</span>
                   </div>
                 )}
-
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label htmlFor="dlg-name" className="block text-xs font-medium text-slate-600 mb-1">
@@ -630,7 +733,6 @@ export function ProfileManager({
                     />
                   </div>
                 </div>
-
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
@@ -664,7 +766,6 @@ export function ProfileManager({
                     <span>{passwordMessage}</span>
                   </div>
                 )}
-
                 <div>
                   <label htmlFor="dlg-new-pw" className="block text-xs font-medium text-slate-600 mb-1">
                     New Password
@@ -680,7 +781,6 @@ export function ProfileManager({
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
-
                 <div>
                   <label htmlFor="dlg-confirm-pw" className="block text-xs font-medium text-slate-600 mb-1">
                     Confirm New Password
@@ -696,7 +796,6 @@ export function ProfileManager({
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
-
                 <div className="flex justify-end gap-2 pt-2">
                   <button
                     type="button"
