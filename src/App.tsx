@@ -1,19 +1,51 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthForm } from './components/AuthForm';
+import { ResetPasswordForm } from './components/ResetPasswordForm';
+import { ProfileManager } from './components/ProfileManager';
 import { SubjectsManager } from './components/SubjectsManager';
 import { TimetableManager } from './components/TimetableManager';
 import { AttendanceLogger } from './components/AttendanceLogger';
 import { StatsDashboard } from './components/StatsDashboard';
 import { useAuth } from './context/AuthContext';
-import { BarChart3, BookOpen, CalendarDays, ClipboardCheck, LogOut } from 'lucide-react';
+import { supabase } from './lib/supabase';
+import type { Profile } from './types/database';
+import { BarChart3, BookOpen, CalendarDays, ClipboardCheck, LogOut, User } from 'lucide-react';
 
-type Tab = 'attendance' | 'stats' | 'timetable' | 'subjects';
+type Tab = 'attendance' | 'stats' | 'timetable' | 'subjects' | 'profile';
 
 export default function App() {
-  const { user, loading, signOut } = useAuth();
+  const { user, loading, isPasswordRecovery, clearPasswordRecovery, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('attendance');
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
 
-  if (loading) {
+  useEffect(() => {
+    if (!user) {
+      setProfile(null);
+      setProfileLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setProfileLoading(true);
+    supabase
+      .from('profiles')
+      .select('*')
+      .eq('user_id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!cancelled) {
+          setProfile((data as Profile | null) ?? null);
+          setProfileLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  if (loading || (user && profileLoading && !isPasswordRecovery)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
         Loading session...
@@ -21,20 +53,30 @@ export default function App() {
     );
   }
 
+  if (isPasswordRecovery && user) {
+    return <ResetPasswordForm onComplete={clearPasswordRecovery} />;
+  }
+
   if (!user) {
     return <AuthForm />;
   }
 
+  if (!profile) {
+    return <ProfileManager initialProfile={null} isOnboarding onSaved={setProfile} />;
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between">
-        <div>
-          <h1 className="text-lg font-bold">Attendance Tracker</h1>
-          <p className="text-xs text-slate-500">{user.email}</p>
+      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-lg font-bold truncate">Attendance Tracker</h1>
+          <p className="text-xs text-slate-500 truncate">
+            {profile.full_name} · {profile.course}
+          </p>
         </div>
         <button
           onClick={signOut}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
+          className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition shrink-0"
         >
           <LogOut className="w-4 h-4" />
           Sign Out
@@ -91,6 +133,18 @@ export default function App() {
             <BookOpen className="w-4 h-4" />
             Subjects
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('profile')}
+            className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition ${
+              activeTab === 'profile'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <User className="w-4 h-4" />
+            Profile
+          </button>
         </div>
       </nav>
 
@@ -99,6 +153,9 @@ export default function App() {
         {activeTab === 'stats' && <StatsDashboard />}
         {activeTab === 'timetable' && <TimetableManager />}
         {activeTab === 'subjects' && <SubjectsManager />}
+        {activeTab === 'profile' && (
+          <ProfileManager initialProfile={profile} onSaved={setProfile} />
+        )}
       </main>
     </div>
   );
