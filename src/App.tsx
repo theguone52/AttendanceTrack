@@ -8,7 +8,7 @@ import { AttendanceLogger } from './components/AttendanceLogger';
 import { StatsDashboard } from './components/StatsDashboard';
 import { useAuth } from './context/AuthContext';
 import { supabase } from './lib/supabase';
-import { getAvatarPreset, getInitials } from './lib/avatars';
+import { parseAvatar } from './lib/avatars';
 import type { Profile } from './types/database';
 import { BarChart3, BookOpen, CalendarDays, ClipboardCheck } from 'lucide-react';
 
@@ -68,9 +68,7 @@ export default function App() {
     return <ProfileManager initialProfile={null} isOnboarding onSaved={setProfile} />;
   }
 
-  const avatarPreset = getAvatarPreset(profile.avatar_id);
-  const initials = getInitials(profile.full_name);
-
+const avatar = parseAvatar(profile.avatar_id);
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
@@ -81,14 +79,14 @@ export default function App() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(true)}
-          aria-label="Open profile and account menu"
-          className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ring-2 ring-slate-200 hover:ring-indigo-400 transition ${avatarPreset.bgClass}`}
-        >
-          {avatarPreset.emoji ?? initials}
-        </button>
+<button
+  type="button"
+  onClick={() => setSidebarOpen(true)}
+  aria-label="Open profile and account menu"
+  className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-xs font-bold tracking-tight shrink-0 shadow-xs hover:scale-105 transition ${avatar.bgClass}`}
+>
+  {avatar.symbol}
+</button>
       </header>
 
       <nav className="bg-white border-b border-slate-200 px-4 overflow-x-auto">

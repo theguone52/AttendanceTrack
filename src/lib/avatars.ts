@@ -1,30 +1,61 @@
-export interface AvatarPreset {
+export interface AvatarColor {
   id: string;
   label: string;
   bgClass: string;
-  emoji: string | null;
 }
 
-export const AVATAR_PRESETS: AvatarPreset[] = [
-  { id: 'initials', label: 'Initials', bgClass: 'bg-indigo-600 text-white', emoji: null },
-  { id: 'slate', label: 'Minimal', bgClass: 'bg-slate-800 text-white', emoji: null },
-  { id: 'emerald', label: 'Emerald', bgClass: 'bg-emerald-600 text-white', emoji: null },
-  { id: 'rose', label: 'Rose', bgClass: 'bg-rose-500 text-white', emoji: null },
-  { id: 'amber', label: 'Amber', bgClass: 'bg-amber-500 text-white', emoji: null },
-  { id: 'grad', label: 'Scholar', bgClass: 'bg-indigo-100 text-indigo-700', emoji: '🎓' },
-  { id: 'code', label: 'Coder', bgClass: 'bg-slate-900 text-white', emoji: '💻' },
-  { id: 'rocket', label: 'Builder', bgClass: 'bg-violet-100 text-violet-700', emoji: '🚀' },
-  { id: 'coffee', label: 'Night Owl', bgClass: 'bg-amber-100 text-amber-800', emoji: '☕' },
-  { id: 'star', label: 'Star', bgClass: 'bg-sky-100 text-sky-700', emoji: '✨' },
+export const AVATAR_COLORS: AvatarColor[] = [
+  { id: 'slate', label: 'Slate', bgClass: 'bg-slate-900 text-white' },
+  { id: 'indigo', label: 'Indigo', bgClass: 'bg-indigo-600 text-white' },
+  { id: 'emerald', label: 'Emerald', bgClass: 'bg-emerald-600 text-white' },
+  { id: 'rose', label: 'Rose', bgClass: 'bg-rose-500 text-white' },
+  { id: 'amber', label: 'Amber', bgClass: 'bg-amber-500 text-slate-950' },
+  { id: 'sky', label: 'Sky', bgClass: 'bg-sky-500 text-white' },
 ];
 
-export function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'S';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+export const AVATAR_SYMBOLS: string[] = [
+  ':)',
+  ':D',
+  ';)',
+  ':P',
+  '^.^',
+  '>_<',
+  'o_o',
+  '-_-',
+  '>_',
+  '</>',
+  '*_*',
+  '~_~',
+];
+
+export interface ParsedAvatar {
+  symbol: string;
+  colorId: string;
+  bgClass: string;
 }
 
-export function getAvatarPreset(avatarId?: string | null): AvatarPreset {
-  return AVATAR_PRESETS.find((preset) => preset.id === avatarId) ?? AVATAR_PRESETS[0];
+export function encodeAvatar(symbol: string, colorId: string): string {
+  const cleanSymbol = symbol.trim().slice(0, 4) || ':)';
+  const validColor = AVATAR_COLORS.some((c) => c.id === colorId) ? colorId : 'slate';
+  return `${cleanSymbol}|${validColor}`;
+}
+
+export function parseAvatar(avatarId?: string | null): ParsedAvatar {
+  if (!avatarId || !avatarId.includes('|')) {
+    return {
+      symbol: ':)',
+      colorId: 'slate',
+      bgClass: AVATAR_COLORS[0].bgClass,
+    };
+  }
+
+  const [rawSymbol, rawColor] = avatarId.split('|');
+  const symbol = rawSymbol.trim().slice(0, 4) || ':)';
+  const color = AVATAR_COLORS.find((c) => c.id === rawColor) ?? AVATAR_COLORS[0];
+
+  return {
+    symbol,
+    colorId: color.id,
+    bgClass: color.bgClass,
+  };
 }
