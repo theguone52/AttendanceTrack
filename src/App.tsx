@@ -8,21 +8,24 @@ import { AttendanceLogger } from './components/AttendanceLogger';
 import { StatsDashboard } from './components/StatsDashboard';
 import { useAuth } from './context/AuthContext';
 import { supabase } from './lib/supabase';
+import { getAvatarPreset, getInitials } from './lib/avatars';
 import type { Profile } from './types/database';
-import { BarChart3, BookOpen, CalendarDays, ClipboardCheck, LogOut, User } from 'lucide-react';
+import { BarChart3, BookOpen, CalendarDays, ClipboardCheck } from 'lucide-react';
 
-type Tab = 'attendance' | 'stats' | 'timetable' | 'subjects' | 'profile';
+type Tab = 'attendance' | 'stats' | 'timetable' | 'subjects';
 
 export default function App() {
-  const { user, loading, isPasswordRecovery, clearPasswordRecovery, signOut } = useAuth();
+  const { user, loading, isPasswordRecovery, clearPasswordRecovery } = useAuth();
   const [activeTab, setActiveTab] = useState<Tab>('attendance');
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (!user) {
       setProfile(null);
       setProfileLoading(false);
+      setSidebarOpen(false);
       return;
     }
 
@@ -65,6 +68,9 @@ export default function App() {
     return <ProfileManager initialProfile={null} isOnboarding onSaved={setProfile} />;
   }
 
+  const avatarPreset = getAvatarPreset(profile.avatar_id);
+  const initials = getInitials(profile.full_name);
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
@@ -74,12 +80,14 @@ export default function App() {
             {profile.full_name} · {profile.course}
           </p>
         </div>
+
         <button
-          onClick={signOut}
-          className="flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition shrink-0"
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label="Open profile and account menu"
+          className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold shrink-0 ring-2 ring-slate-200 hover:ring-indigo-400 transition ${avatarPreset.bgClass}`}
         >
-          <LogOut className="w-4 h-4" />
-          Sign Out
+          {avatarPreset.emoji ?? initials}
         </button>
       </header>
 
@@ -133,18 +141,6 @@ export default function App() {
             <BookOpen className="w-4 h-4" />
             Subjects
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('profile')}
-            className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition ${
-              activeTab === 'profile'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <User className="w-4 h-4" />
-            Profile
-          </button>
         </div>
       </nav>
 
@@ -153,10 +149,15 @@ export default function App() {
         {activeTab === 'stats' && <StatsDashboard />}
         {activeTab === 'timetable' && <TimetableManager />}
         {activeTab === 'subjects' && <SubjectsManager />}
-        {activeTab === 'profile' && (
-          <ProfileManager initialProfile={profile} onSaved={setProfile} />
-        )}
       </main>
+
+      {sidebarOpen && (
+        <ProfileManager
+          initialProfile={profile}
+          onSaved={setProfile}
+          onClose={() => setSidebarOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -40,7 +40,17 @@ export interface SubjectStat {
   attended: number;
   percentage: number | null;
 }
-
+export interface Profile {
+  user_id: string;
+  full_name: string;
+  course: string;
+  roll_number: string | null;
+  college_name: string | null;
+  semester: string | null;
+  section: string | null;
+  avatar_id: string;
+  updated_at: string;
+}
 export interface TypeStat {
   user_id: string;
   type: ClassType;
