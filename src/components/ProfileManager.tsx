@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { SubjectsManager } from './SubjectsManager';
 import { OnDutyManager } from './OnDutyManager';
 import { AVATAR_COLORS, AVATAR_SYMBOLS, encodeAvatar, parseAvatar } from '../lib/avatars';
@@ -14,9 +15,11 @@ import {
   ChevronRight,
   Lock,
   LogOut,
+  Moon,
   Pencil,
   Save,
   Sparkles,
+  Sun,
   X,
 } from 'lucide-react';
 
@@ -53,6 +56,7 @@ export function ProfileManager({
   onOpenDate,
 }: ProfileManagerProps) {
   const { user, signOut } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const todayStr = getTodayDateString();
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
   const [onboardingStep, setOnboardingStep] = useState<'profile' | 'setup'>('profile');
@@ -561,7 +565,20 @@ export function ProfileManager({
           </button>
         </div>
 
-        <div className="p-3 border-t border-slate-100">
+        <div className="p-3 border-t border-slate-100 space-y-1">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-4 h-4 text-amber-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-slate-500" />
+            )}
+            {theme === 'dark' ? 'Light Mode' : 'Dark Mode'}
+          </button>
+
           <button
             type="button"
             onClick={signOut}

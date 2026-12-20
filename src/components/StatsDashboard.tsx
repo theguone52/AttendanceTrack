@@ -2,11 +2,16 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import type { ClassSession, OnDutyEntry, Subject, TimetableSlot } from '../types/database';
 import { AlertCircle, CheckCircle2, ShieldAlert, TrendingUp } from 'lucide-react';
+import { AttendanceCalendar } from './AttendanceCalendar';
+import { exportAttendanceCsv, exportAttendancePrintReport } from '../lib/exportReport';
+import { Download, Printer } from 'lucide-react';
 
 type CalcMode = 'without-od' | 'approved-od' | 'all-od';
 type SubjectFilter = 'all' | 'theory' | 'lab' | 'at-risk';
 
 const TARGET_PCT = 75;
+
+
 
 interface DualStats {
   totalHeld: number;
@@ -166,7 +171,11 @@ function SegmentedBar({ stats, mode, height = 'h-2.5' }: { stats: DualStats; mod
   );
 }
 
-export function StatsDashboard() {
+interface StatsDashboardProps {
+  onOpenDate?: (date: string) => void;
+}
+
+export function StatsDashboard({ onOpenDate }: StatsDashboardProps) {
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [slots, setSlots] = useState<TimetableSlot[]>([]);
   const [sessions, setSessions] = useState<ClassSession[]>([]);
@@ -282,27 +291,47 @@ export function StatsDashboard() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl bg-slate-100 p-1 self-start sm:self-auto">
-          {(
-            [
-              { id: 'without-od', label: 'Without OD' },
-              { id: 'approved-od', label: 'Approved OD' },
-              { id: 'all-od', label: 'All OD' },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setMode(opt.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                mode === opt.id
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div className="inline-flex rounded-xl bg-slate-100 p-1">
+            {(
+              [
+                { id: 'without-od', label: 'Without OD' },
+                { id: 'approved-od', label: 'Approved OD' },
+                { id: 'all-od', label: 'All OD' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setMode(opt.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  mode === opt.id
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => exportAttendanceCsv(subjects, slots, sessions, odEntries)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={() => exportAttendancePrintReport(subjects, slots, sessions, odEntries)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            PDF
+          </button>
         </div>
       </div>
 
@@ -500,6 +529,11 @@ export function StatsDashboard() {
           </div>
         )}
       </section>
+      <AttendanceCalendar
+        sessions={sessions}
+        odEntries={odEntries}
+        onSelectDate={(dateStr) => onOpenDate?.(dateStr)}
+      />
     </div>
   );
 }

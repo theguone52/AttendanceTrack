@@ -218,7 +218,7 @@ export default function App() {
 
       <main className="max-w-5xl mx-auto p-4 sm:p-6">
         {activeTab === 'attendance' && <AttendanceLogger />}
-        {activeTab === 'stats' && <StatsDashboard />}
+        {activeTab === 'stats' && <StatsDashboard onOpenDate={setSummaryDate} />} 
         {activeTab === 'timetable' && <TimetableManager onSlotsChanged={refreshSchedule} />}
       </main>
 
