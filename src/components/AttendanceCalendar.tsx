@@ -74,7 +74,7 @@ export function AttendanceCalendar({
             Attendance History Calendar
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Click any date to open its summary.
+            Hover a date to see its attendance %, or click to open its summary.
           </p>
         </div>
 
@@ -119,13 +119,17 @@ export function AttendanceCalendar({
           const daySessions = sessionsByDate.get(dateStr) ?? [];
           const hasOd = odDateSet.has(dateStr);
 
+          const presentCount = daySessions.filter((s) => s.status === 'present').length;
+          const absentCount = daySessions.filter((s) => s.status === 'absent').length;
+          const dayPct =
+            daySessions.length > 0
+              ? Math.round((presentCount / daySessions.length) * 1000) / 10
+              : null;
+
           let cellClass =
             'bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700';
 
           if (daySessions.length > 0) {
-            const presentCount = daySessions.filter((s) => s.status === 'present').length;
-            const absentCount = daySessions.filter((s) => s.status === 'absent').length;
-
             if (absentCount === 0) {
               cellClass =
                 'bg-emerald-100 dark:bg-emerald-900/50 text-emerald-800 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800';
@@ -145,18 +149,21 @@ export function AttendanceCalendar({
               type="button"
               disabled={isFuture}
               onClick={() => onSelectDate(dateStr)}
-              title={
-                daySessions.length > 0
-                  ? `${dateStr}: ${daySessions.filter((s) => s.status === 'present').length}/${daySessions.length} present${hasOd ? ' · OD' : ''}`
-                  : dateStr
-              }
-              className={`h-9 rounded-lg border text-xs font-semibold transition flex items-center justify-center ${
+              className={`group relative h-9 rounded-lg border text-xs font-semibold transition flex items-center justify-center ${
                 isFuture
                   ? 'opacity-30 cursor-not-allowed border-transparent text-slate-400'
                   : `${cellClass} hover:ring-2 hover:ring-slate-400 dark:hover:ring-slate-500`
               } ${dateStr === todayStr ? 'ring-2 ring-indigo-500' : ''}`}
             >
               {day}
+
+              {!isFuture && (
+                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100">
+                  {dayPct !== null
+                    ? `${dayPct}% (${presentCount}/${daySessions.length})${hasOd ? ' · OD' : ''}`
+                    : 'No classes'}
+                </span>
+              )}
             </button>
           );
         })}

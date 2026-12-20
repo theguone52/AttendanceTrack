@@ -13,6 +13,48 @@ function calcPct(num: number, den: number) {
   return `${(Math.round((num / den) * 1000) / 10).toFixed(1)}%`;
 }
 
+function formatTime12(time: string) {
+  const [hStr, mStr] = time.split(':');
+  const h = Number(hStr);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${mStr} ${suffix}`;
+}
+
+function resolveSessionStatus(
+  session: ClassSession,
+  slot: TimetableSlot | undefined,
+  odByDate: Map<string, OnDutyEntry[]>
+): string {
+  if (session.status === 'present') return 'Present';
+  if (session.status === 'cancelled') return 'Cancelled';
+
+  if (session.status === 'absent' && slot) {
+    const ods = odByDate.get(session.session_date) ?? [];
+    if (
+      ods.some(
+        (o) =>
+          o.status === 'approved' &&
+          slot.start_time < o.end_time &&
+          slot.end_time > o.start_time
+      )
+    ) {
+      return 'Absent (Approved OD)';
+    }
+    if (
+      ods.some(
+        (o) =>
+          o.status === 'unapproved' &&
+          slot.start_time < o.end_time &&
+          slot.end_time > o.start_time
+      )
+    ) {
+      return 'Absent (Pending OD)';
+    }
+  }
+  return 'Absent';
+}
+
 export function exportAttendanceCsv(
   subjects: Subject[],
   slots: TimetableSlot[],
@@ -29,85 +71,116 @@ export function exportAttendanceCsv(
     odByDate.set(od.od_date, list);
   }
 
+  // Group sessions by YYYY-MM
+  const byMonth = new Map<string, ClassSession[]>();
+  for (const s of sessions) {
+    const monthKey = s.session_date.slice(0, 7);
+    const list = byMonth.get(monthKey) ?? [];
+    list.push(s);
+    byMonth.set(monthKey, list);
+  }
+
+  const sortedMonths = Array.from(byMonth.keys()).sort();
   const lines: string[] = [];
-  lines.push('SUBJECT SUMMARY');
-  lines.push('Subject,Type,Held,Present,Approved OD,Pending OD,Without OD %,Approved OD %,All OD %');
 
-  for (const subject of subjects) {
-    const list = sessions.filter((s) => s.subject_id === subject.id && s.status !== 'cancelled');
-    const held = list.length;
-    let present = 0;
-    let approvedOd = 0;
-    let pendingOd = 0;
+  for (const monthKey of sortedMonths) {
+    const [yearStr, mStr] = monthKey.split('-');
+    const monthLabel = new Date(Number(yearStr), Number(mStr) - 1, 1).toLocaleDateString('en-US', {
+      month: 'long',
+      year: 'numeric',
+    });
 
-    for (const s of list) {
-      if (s.status === 'present') {
-        present += 1;
-      } else if (s.status === 'absent' && s.slot_id) {
-        const slot = slotMap.get(s.slot_id);
-        const ods = odByDate.get(s.session_date) ?? [];
-        if (slot && ods.length > 0) {
-          if (ods.some((o) => o.status === 'approved' && slot.start_time < o.end_time && slot.end_time > o.start_time)) {
-            approvedOd += 1;
-          } else if (ods.some((o) => o.status === 'unapproved' && slot.start_time < o.end_time && slot.end_time > o.start_time)) {
-            pendingOd += 1;
-          }
+    const monthSessions = byMonth.get(monthKey) ?? [];
+
+    // Unique time windows sorted chronologically (e.g., "09:00-10:00")
+    const timeKeySet = new Map<string, { start: string; end: string; label: string }>();
+    for (const s of monthSessions) {
+      const slot = s.slot_id ? slotMap.get(s.slot_id) : undefined;
+      if (slot) {
+        const key = `${slot.start_time}-${slot.end_time}`;
+        if (!timeKeySet.has(key)) {
+          timeKeySet.set(key, {
+            start: slot.start_time,
+            end: slot.end_time,
+            label: `${formatTime12(slot.start_time)} - ${formatTime12(slot.end_time)}`,
+          });
         }
       }
     }
 
-    lines.push(
-      [
-        escapeCsv(subject.name),
-        escapeCsv(subject.type),
-        held,
-        present,
-        approvedOd,
-        pendingOd,
-        calcPct(present, held),
-        calcPct(present + approvedOd, held),
-        calcPct(present + approvedOd + pendingOd, held),
-      ].join(',')
+    const sortedTimes = Array.from(timeKeySet.entries()).sort((a, b) =>
+      a[1].start.localeCompare(b[1].start)
     );
+
+    lines.push(`MONTH: ${monthLabel}`);
+    lines.push(
+      ['Date', ...sortedTimes.map(([, t]) => escapeCsv(t.label)), 'Day %'].join(',')
+    );
+
+    // Group month sessions by date
+    const byDate = new Map<string, ClassSession[]>();
+    for (const s of monthSessions) {
+      const list = byDate.get(s.session_date) ?? [];
+      list.push(s);
+      byDate.set(s.session_date, list);
+    }
+
+    const sortedDates = Array.from(byDate.keys()).sort();
+    for (const dateStr of sortedDates) {
+      const dayList = byDate.get(dateStr) ?? [];
+      const rowCells: string[] = [dateStr];
+
+      let held = 0;
+      let present = 0;
+
+      for (const s of dayList) {
+        if (s.status !== 'cancelled') {
+          held += 1;
+          if (s.status === 'present') present += 1;
+        }
+      }
+
+      for (const [timeKey] of sortedTimes) {
+        const matches = dayList.filter((s) => {
+          const slot = s.slot_id ? slotMap.get(s.slot_id) : undefined;
+          return slot && `${slot.start_time}-${slot.end_time}` === timeKey;
+        });
+
+        if (matches.length === 0) {
+          rowCells.push('-');
+        } else {
+          const cellText = matches
+            .map((s) => {
+              const slot = s.slot_id ? slotMap.get(s.slot_id) : undefined;
+              const subj = subjectMap.get(s.subject_id)?.name ?? 'Class';
+              const status = resolveSessionStatus(s, slot, odByDate);
+              return `${subj}: ${status}`;
+            })
+            .join(' | ');
+          rowCells.push(escapeCsv(cellText));
+        }
+      }
+
+      rowCells.push(held > 0 ? calcPct(present, held) : '-');
+      lines.push(rowCells.join(','));
+    }
+
+    lines.push('');
   }
 
-  lines.push('');
-  lines.push('SESSION LOG');
-  lines.push('Date,Subject,Type,Status');
-  const sortedSessions = [...sessions].sort((a, b) => a.session_date.localeCompare(b.session_date));
-  for (const s of sortedSessions) {
-    const subj = subjectMap.get(s.subject_id);
-    lines.push(
-      [
-        escapeCsv(s.session_date),
-        escapeCsv(subj?.name ?? 'Unknown'),
-        escapeCsv(subj?.type ?? ''),
-        escapeCsv(s.status),
-      ].join(',')
-    );
-  }
-
-  lines.push('');
-  lines.push('ON-DUTY LOG');
-  lines.push('Date,Start Time,End Time,Status,Reason');
-  for (const od of [...odEntries].sort((a, b) => a.od_date.localeCompare(b.od_date))) {
-    lines.push(
-      [
-        escapeCsv(od.od_date),
-        escapeCsv(od.start_time),
-        escapeCsv(od.end_time),
-        escapeCsv(od.status),
-        escapeCsv(od.reason ?? ''),
-      ].join(',')
-    );
+  // Fallback if no sessions exist yet
+  if (sortedMonths.length === 0) {
+    lines.push('No attendance sessions recorded yet.');
   }
 
   const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `attendance-report-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `attendance-monthly-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
   a.click();
+  document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
 
@@ -128,7 +201,9 @@ export function exportAttendancePrintReport(
 
   const rowsHtml = subjects
     .map((subject) => {
-      const list = sessions.filter((s) => s.subject_id === subject.id && s.status !== 'cancelled');
+      const list = sessions.filter(
+        (s) => s.subject_id === subject.id && s.status !== 'cancelled'
+      );
       const held = list.length;
       let present = 0;
       let approvedOd = 0;
@@ -141,9 +216,23 @@ export function exportAttendancePrintReport(
           const slot = slotMap.get(s.slot_id);
           const ods = odByDate.get(s.session_date) ?? [];
           if (slot && ods.length > 0) {
-            if (ods.some((o) => o.status === 'approved' && slot.start_time < o.end_time && slot.end_time > o.start_time)) {
+            if (
+              ods.some(
+                (o) =>
+                  o.status === 'approved' &&
+                  slot.start_time < o.end_time &&
+                  slot.end_time > o.start_time
+              )
+            ) {
               approvedOd += 1;
-            } else if (ods.some((o) => o.status === 'unapproved' && slot.start_time < o.end_time && slot.end_time > o.start_time)) {
+            } else if (
+              ods.some(
+                (o) =>
+                  o.status === 'unapproved' &&
+                  slot.start_time < o.end_time &&
+                  slot.end_time > o.start_time
+              )
+            ) {
               pendingOd += 1;
             }
           }
@@ -163,10 +252,7 @@ export function exportAttendancePrintReport(
     })
     .join('');
 
-  const printWin = window.open('', '_blank', 'width=900,height=700');
-  if (!printWin) return;
-
-  printWin.document.write(`
+  const html = `
     <!DOCTYPE html>
     <html>
       <head>
@@ -194,12 +280,39 @@ export function exportAttendancePrintReport(
               <th style="text-align:center">All OD</th>
             </tr>
           </thead>
-          <tbody>${rowsHtml}</tbody>
+          <tbody>${rowsHtml || '<tr><td colspan="6" style="text-align:center">No subjects found</td></tr>'}</tbody>
         </table>
       </body>
     </html>
-  `);
-  printWin.document.close();
-  printWin.focus();
-  printWin.print();
+  `;
+
+  // Hidden iframe avoids browser popup blockers completely
+  const iframe = document.createElement('iframe');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentWindow?.document;
+  if (!doc) {
+    document.body.removeChild(iframe);
+    return;
+  }
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  setTimeout(() => {
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+    setTimeout(() => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    }, 1000);
+  }, 250);
 }
