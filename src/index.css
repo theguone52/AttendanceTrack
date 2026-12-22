@@ -1,2 +1,118 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Doto', monospace;
+    --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Light Mode: Warm Brown / Red / Yellow Spectrum */
+    --bg-canvas: #fbf5eb;
+    --bg-surface: #fffdf8;
+    --bg-surface-muted: #f3e8d6;
+    --border-subtle: #e0cdb0;
+    --text-primary: #2b1810;
+    --text-secondary: #6e4f3a;
+    --accent-primary: #b93a24;
+    --accent-warm: #d99316;
+    --dot-color: rgba(139, 94, 52, 0.16);
+  }
+
+  .dark {
+    /* Dark Mode: Deep Blueish-Black Theme */
+    --bg-canvas: #060a14;
+    --bg-surface: #0d1424;
+    --bg-surface-muted: #131e36;
+    --border-subtle: #1f2e4f;
+    --text-primary: #e2ecff;
+    --text-secondary: #8ea4cc;
+    --accent-primary: #4f8ef7;
+    --accent-warm: #38bdf8;
+    --dot-color: rgba(96, 165, 250, 0.12);
+  }
+
+  html,
+  body {
+    font-family: var(--font-mono);
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    background-image: radial-gradient(var(--dot-color) 1.1px, transparent 1.1px);
+    background-size: 20px 20px;
+    transition: background-color 250ms ease, color 250ms ease;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-dotted {
+    font-family: var(--font-display);
+    letter-spacing: 0.02em;
+  }
+}
+
+/* Tabular numerals for clocks, timers, and percentages */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ReactBits-style Blur-In entrance animation */
+@keyframes blurIn {
+  0% {
+    opacity: 0;
+    filter: blur(8px);
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.animate-blur-in {
+  animation: blurIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ReactBits-style subtle Shiny Button sweep */
+.btn-shiny {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shiny::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.22),
+    transparent
+  );
+  transition: transform 0.6s ease;
+}
+
+.btn-shiny:hover::after {
+  transform: translateX(100%);
+}
+
+/* Subtle custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}

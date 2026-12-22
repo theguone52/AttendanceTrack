@@ -100,9 +100,9 @@ export default function App() {
     };
   }, [user]);
 
-  if (loading || (user && profileLoading && !isPasswordRecovery)) {
+if (loading || (user && profileLoading && !isPasswordRecovery)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-600 text-sm">
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-secondary)] text-sm font-dotted">
         Loading session...
       </div>
     );
@@ -147,19 +147,19 @@ export default function App() {
       : 'No class now';
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+    <div className="min-h-screen text-[var(--text-primary)]">
+      <header className="sticky top-0 z-30 backdrop-blur-md bg-[var(--bg-surface)]/85 border-b border-[var(--border-subtle)] px-4 py-3 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => setSummaryDate(getTodayDateString(now))}
           className="text-left min-w-0 group"
         >
-          <p className="text-sm font-bold text-slate-900 truncate group-hover:text-indigo-600 transition">
+          <p className="font-dotted text-base font-bold text-[var(--text-primary)] tabular-nums truncate group-hover:text-[var(--accent-primary)] transition">
             {formatClock(now)} · {formatHeaderDate(now)}
           </p>
-          <p className="text-xs text-slate-500 truncate flex items-center gap-1.5">
+          <p className="text-xs text-[var(--text-secondary)] truncate flex items-center gap-1.5">
             {ongoingSlot && (
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="inline-block w-2 h-2 rounded-full bg-[var(--accent-warm)] animate-pulse" />
             )}
             <span>{statusText}</span>
           </p>
@@ -169,59 +169,43 @@ export default function App() {
           type="button"
           onClick={() => setSidebarOpen(true)}
           aria-label="Open profile and account menu"
-          className={`w-10 h-10 rounded-xl flex items-center justify-center font-mono text-xs font-bold tracking-tight shrink-0 shadow-xs hover:scale-105 transition ${avatar.bgClass}`}
+          className={`btn-shiny w-10 h-10 rounded-xl flex items-center justify-center font-dotted text-sm font-bold tracking-tight shrink-0 shadow-xs hover:scale-105 active:scale-95 transition ${avatar.bgClass}`}
         >
           {avatar.symbol}
         </button>
       </header>
 
-      <nav className="bg-white border-b border-slate-200 px-4 overflow-x-auto">
-        <div className="max-w-5xl mx-auto flex gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('attendance')}
-            className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition ${
-              activeTab === 'attendance'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <ClipboardCheck className="w-4 h-4" />
-            Attendance
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('stats')}
-            className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition ${
-              activeTab === 'stats'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <BarChart3 className="w-4 h-4" />
-            Stats
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('timetable')}
-            className={`flex items-center gap-1.5 px-3 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition ${
-              activeTab === 'timetable'
-                ? 'border-indigo-600 text-indigo-600'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <CalendarDays className="w-4 h-4" />
-            Timetable
-          </button>
+      <nav className="bg-[var(--bg-surface)]/70 backdrop-blur-sm border-b border-[var(--border-subtle)] px-4 py-2 overflow-x-auto">
+        <div className="max-w-5xl mx-auto inline-flex gap-1.5 p-1 rounded-2xl bg-[var(--bg-surface-muted)] border border-[var(--border-subtle)]">
+          {(
+            [
+              { id: 'attendance', label: 'Attendance', icon: ClipboardCheck },
+              { id: 'stats', label: 'Stats', icon: BarChart3 },
+              { id: 'timetable', label: 'Timetable', icon: CalendarDays },
+            ] as const
+          ).map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`btn-shiny flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition active:scale-[0.98] ${
+                activeTab === id
+                  ? 'bg-[var(--accent-primary)] text-white shadow-sm'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {label}
+            </button>
+          ))}
         </div>
       </nav>
 
-      <main className="max-w-5xl mx-auto p-4 sm:p-6">
+      <main className="max-w-5xl mx-auto p-4 sm:p-6 animate-blur-in">
         {activeTab === 'attendance' && <AttendanceLogger />}
-        {activeTab === 'stats' && <StatsDashboard onOpenDate={setSummaryDate} />} 
+        {activeTab === 'stats' && <StatsDashboard onOpenDate={setSummaryDate} />}
         {activeTab === 'timetable' && <TimetableManager onSlotsChanged={refreshSchedule} />}
       </main>
-
       {sidebarOpen && (
         <ProfileManager
           initialProfile={profile}
