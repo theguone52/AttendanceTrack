@@ -388,3 +388,23 @@ button:active:not(:disabled) {
   color: inherit !important;
   opacity: 0.92;
 }
+/* Fix Timetable day header row in dark mode */
+.dark div:has(> div.p-2\.5.text-center.border-l) {
+  background-color: #0b152a !important;
+  background-image: none !important;
+  border-color: #1e3159 !important;
+}
+
+/* Override the corner cell + all day cells directly */
+.dark div:has(> div.p-2\.5.text-center.border-l) > div {
+  background-color: #0b152a !important;
+  border-color: #1e3159 !important;
+  color: #dbeafe !important;
+}
+
+/* Keep today's column (Wednesday) highlighted cleanly */
+.dark div:has(> div.p-2\.5.text-center.border-l) > div[class*="indigo"],
+.dark div:has(> div.p-2\.5.text-center.border-l) > div[class*="blue"] {
+  background-color: rgba(59, 130, 246, 0.25) !important;
+  color: #93c5fd !important;
+}

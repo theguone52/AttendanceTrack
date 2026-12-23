@@ -13,16 +13,20 @@ const DAYS = [
   { value: 0, short: 'Sun', label: 'Sunday' },
 ];
 
-const START_HOUR = 8;
-const END_HOUR = 18;
-const HOUR_HEIGHT = 60;
-
 const THEORY_BORDERS = [
-  'border-l-indigo-500 bg-indigo-50/70',
-  'border-l-sky-500 bg-sky-50/70',
-  'border-l-violet-500 bg-violet-50/70',
-  'border-l-amber-500 bg-amber-50/70',
-  'border-l-rose-500 bg-rose-50/70',
+  'border-l-indigo-500 bg-indigo-500/15 text-indigo-100',
+  'border-l-sky-500 bg-sky-500/15 text-sky-100',
+  'border-l-violet-500 bg-violet-500/15 text-violet-100',
+  'border-l-amber-500 bg-amber-500/15 text-amber-100',
+  'border-l-rose-500 bg-rose-500/15 text-rose-100',
+];
+
+const THEORY_BORDERS_LIGHT = [
+  'border-l-indigo-500 bg-indigo-50/80',
+  'border-l-sky-500 bg-sky-50/80',
+  'border-l-violet-500 bg-violet-50/80',
+  'border-l-amber-500 bg-amber-50/80',
+  'border-l-rose-500 bg-rose-50/80',
 ];
 
 interface DraftClassRow {
@@ -34,18 +38,12 @@ interface DraftClassRow {
 }
 
 function timeToMinutes(time: string) {
-  const [h, m] = time.split(':').map(Number);
+  const [h, m] = time.slice(0, 5).split(':').map(Number);
   return h * 60 + m;
 }
 
-function formatHourLabel(hour: number) {
-  if (hour === 0 || hour === 24) return '12 AM';
-  if (hour === 12) return '12 PM';
-  return hour > 12 ? `${hour - 12} PM` : `${hour} AM`;
-}
-
 function formatTime(time: string) {
-  const [hoursStr, minutesStr] = time.split(':');
+  const [hoursStr, minutesStr] = time.slice(0, 5).split(':');
   const hours = Number(hoursStr);
   const suffix = hours >= 12 ? 'PM' : 'AM';
   const displayHour = hours % 12 || 12;
@@ -53,10 +51,15 @@ function formatTime(time: string) {
 }
 
 function getSlotAccent(subject: Subject | undefined) {
-  if (!subject) return 'border-l-slate-400 bg-slate-50';
-  if (subject.type === 'lab') return 'border-l-emerald-500 bg-emerald-50/75';
+  if (!subject) {
+    return 'border-l-slate-400 bg-[var(--bg-surface-muted)]';
+  }
+  if (subject.type === 'lab') {
+    return 'border-l-emerald-500 bg-emerald-50 dark:bg-emerald-500/15';
+  }
   const hash = subject.name.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  return THEORY_BORDERS[hash % THEORY_BORDERS.length];
+  const idx = hash % THEORY_BORDERS.length;
+  return `${THEORY_BORDERS_LIGHT[idx]} dark:${THEORY_BORDERS[idx].split(' ')[1]}`;
 }
 
 function makeDraftRow(defaultSubjectId: string): DraftClassRow {
@@ -262,31 +265,37 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
 
   const hasWeekend = slots.some((s) => s.day_of_week === 0 || s.day_of_week === 6);
   const visibleDays = hasWeekend ? DAYS : DAYS.slice(0, 5);
-
-  const minHour = slots.reduce((min, s) => Math.min(min, Math.floor(timeToMinutes(s.start_time) / 60)), START_HOUR);
-  const maxHour = slots.reduce((max, s) => Math.max(max, Math.ceil(timeToMinutes(s.end_time) / 60)), END_HOUR);
-
-  const hours = Array.from({ length: maxHour - minHour + 1 }, (_, i) => minHour + i);
-  const totalHeight = hours.length * HOUR_HEIGHT;
-
   const todayDow = now.getDay();
   const nowMinutes = now.getHours() * 60 + now.getMinutes();
-  const nowTop = ((nowMinutes - minHour * 60) / 60) * HOUR_HEIGHT;
-  const showNowLine = nowMinutes >= minHour * 60 && nowMinutes <= (maxHour + 1) * 60;
+
+  // Build unique sorted time windows strictly from user's added slots
+  const timeWindows = Array.from(
+    new Map(
+      slots.map((slot) => {
+        const start = slot.start_time.slice(0, 5);
+        const end = slot.end_time.slice(0, 5);
+        const key = `${start}-${end}`;
+        return [key, { key, start, end }];
+      })
+    ).values()
+  ).sort((a, b) => {
+    const startDiff = timeToMinutes(a.start) - timeToMinutes(b.start);
+    return startDiff !== 0 ? startDiff : timeToMinutes(a.end) - timeToMinutes(b.end);
+  });
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">Timetable Board</h2>
-          <p className="text-xs text-slate-500">
-            Weekly period-column view · Add multiple subjects and days in one go.
+          <h2 className="text-base font-bold text-[var(--text-primary)]">Timetable Board</h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Dynamic weekly schedule · Rows adapt automatically to your added class timings.
           </p>
         </div>
         <button
           type="button"
           onClick={openAddModal}
-          className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 transition shrink-0"
+          className="btn-shiny flex items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 py-2 text-sm font-bold text-white shadow-sm hover:opacity-95 transition shrink-0"
         >
           <Plus className="w-4 h-4" />
           Add Class
@@ -294,31 +303,45 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
       </div>
 
       {error && !modalOpen && (
-        <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+        <div className="flex items-start gap-2 rounded-xl bg-red-500/15 border border-red-500/40 p-3 text-sm text-red-700 dark:text-red-300">
           <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {loading ? (
-        <div className="rounded-xl bg-white border border-slate-200 p-8 text-center text-sm text-slate-500">
+        <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-8 text-center text-sm text-[var(--text-secondary)]">
           Loading timetable...
         </div>
+      ) : timeWindows.length === 0 ? (
+        <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-10 text-center space-y-2">
+          <p className="font-dotted text-base font-bold text-[var(--text-primary)]">
+            No classes added yet
+          </p>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Click <strong>Add Class</strong> to start building your timetable. Only your active time slots will appear here.
+          </p>
+        </div>
       ) : (
-        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-x-auto">
+        <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-xs overflow-x-auto">
           <div className="min-w-[680px]">
+            {/* Days Header Row — styled directly with theme CSS variables */}
             <div
-              className="grid border-b border-slate-200 bg-slate-50/70 sticky top-0 z-10"
-              style={{ gridTemplateColumns: `64px repeat(${visibleDays.length}, minmax(0, 1fr))` }}
+              className="grid border-b border-[var(--border-subtle)] bg-[var(--bg-surface-muted)] sticky top-0 z-10"
+              style={{ gridTemplateColumns: `112px repeat(${visibleDays.length}, minmax(0, 1fr))` }}
             >
-              <div className="p-2.5 text-[11px] font-medium text-slate-400" />
+              <div className="p-3 text-center text-[11px] font-bold uppercase tracking-wider text-[var(--text-secondary)] flex items-center justify-center">
+                Time
+              </div>
               {visibleDays.map((day) => {
                 const isToday = day.value === todayDow;
                 return (
                   <div
                     key={day.value}
-                    className={`p-2.5 text-center border-l border-slate-200 text-xs font-semibold ${
-                      isToday ? 'text-indigo-700 bg-indigo-50/60' : 'text-slate-700'
+                    className={`p-3 text-center border-l border-[var(--border-subtle)] text-xs font-bold ${
+                      isToday
+                        ? 'bg-[var(--accent-primary)]/20 text-[var(--accent-primary)]'
+                        : 'text-[var(--text-primary)]'
                     }`}
                   >
                     {day.label}
@@ -327,92 +350,84 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
               })}
             </div>
 
-            <div
-              className="relative grid"
-              style={{
-                gridTemplateColumns: `64px repeat(${visibleDays.length}, minmax(0, 1fr))`,
-                height: `${totalHeight}px`,
-              }}
-            >
-              <div className="relative bg-white">
-                {hours.map((hour, idx) => (
-                  <div
-                    key={hour}
-                    className="absolute left-0 right-0 pr-2 text-right text-[11px] text-slate-400 -translate-y-2"
-                    style={{ top: `${idx * HOUR_HEIGHT}px` }}
-                  >
-                    {formatHourLabel(hour)}
-                  </div>
-                ))}
-              </div>
+            {/* Dynamic Time Slot Rows */}
+            {timeWindows.map((win) => {
+              const startMins = timeToMinutes(win.start);
+              const endMins = timeToMinutes(win.end);
+              const isOngoingWindow = nowMinutes >= startMins && nowMinutes < endMins;
 
-              {visibleDays.map((day) => {
-                const isToday = day.value === todayDow;
-                const daySlots = slots.filter((s) => s.day_of_week === day.value);
-
-                return (
+              return (
+                <div
+                  key={win.key}
+                  className="grid border-b last:border-b-0 border-[var(--border-subtle)]"
+                  style={{ gridTemplateColumns: `112px repeat(${visibleDays.length}, minmax(0, 1fr))` }}
+                >
+                  {/* Time Column */}
                   <div
-                    key={day.value}
-                    className={`relative border-l border-slate-200 ${
-                      isToday ? 'bg-indigo-50/20' : 'bg-white'
+                    className={`p-3 flex flex-col items-center justify-center text-center leading-tight tabular-nums ${
+                      isOngoingWindow
+                        ? 'bg-[var(--accent-primary)]/15 text-[var(--accent-primary)]'
+                        : 'bg-[var(--bg-surface-muted)]/40 text-[var(--text-secondary)]'
                     }`}
                   >
-                    {hours.map((hour, idx) => (
-                      <div
-                        key={hour}
-                        className="absolute left-0 right-0 border-t border-slate-100"
-                        style={{ top: `${idx * HOUR_HEIGHT}px` }}
-                      />
-                    ))}
-
-                    {daySlots.map((slot) => {
-                      const subject = subjectMap.get(slot.subject_id);
-                      const startMins = timeToMinutes(slot.start_time);
-                      const endMins = timeToMinutes(slot.end_time);
-                      const top = ((startMins - minHour * 60) / 60) * HOUR_HEIGHT;
-                      const height = Math.max(38, ((endMins - startMins) / 60) * HOUR_HEIGHT - 2);
-
-                      return (
-                        <div
-                          key={slot.id}
-                          style={{ top: `${top}px`, height: `${height}px` }}
-                          className={`group absolute left-1 right-1 rounded-lg border border-slate-200 border-l-4 px-2 py-1.5 shadow-xs overflow-hidden ${getSlotAccent(subject)}`}
-                        >
-                          <div className="flex items-start justify-between gap-1">
-                            <p className="text-xs font-semibold text-slate-900 truncate">
-                              {subject?.name ?? 'Unknown'}
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteSlot(slot)}
-                              aria-label="Delete class slot"
-                              className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-red-600 transition shrink-0"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                          <p className="text-[10px] text-slate-600 truncate">
-                            {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
-                          </p>
-                        </div>
-                      );
-                    })}
+                    <span className="text-xs font-bold">{formatTime(win.start)}</span>
+                    <span className="text-[10px] opacity-75">{formatTime(win.end)}</span>
+                    {isOngoingWindow && (
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-bold text-white leading-none">
+                        NOW
+                      </span>
+                    )}
                   </div>
-                );
-              })}
 
-              {showNowLine && (
-                <div
-                  className="pointer-events-none absolute left-0 right-0 z-20 flex items-center"
-                  style={{ top: `${nowTop}px` }}
-                >
-                  <span className="ml-1 rounded bg-red-500 px-1 py-0.5 text-[9px] font-bold text-white leading-none">
-                    NOW
-                  </span>
-                  <div className="h-[2px] flex-1 bg-red-500/80" />
+                  {/* Day Cells */}
+                  {visibleDays.map((day) => {
+                    const isToday = day.value === todayDow;
+                    const cellSlots = slots.filter(
+                      (s) =>
+                        s.day_of_week === day.value &&
+                        s.start_time.slice(0, 5) === win.start &&
+                        s.end_time.slice(0, 5) === win.end
+                    );
+
+                    return (
+                      <div
+                        key={`${win.key}-${day.value}`}
+                        className={`p-1.5 border-l border-[var(--border-subtle)] min-h-[74px] flex flex-col gap-1.5 ${
+                          isToday ? 'bg-[var(--accent-primary)]/5' : ''
+                        }`}
+                      >
+                        {cellSlots.map((slot) => {
+                          const subject = subjectMap.get(slot.subject_id);
+                          return (
+                            <div
+                              key={slot.id}
+                              className={`group rounded-xl border border-[var(--border-subtle)] border-l-4 px-2.5 py-2 shadow-xs transition hover:border-[var(--accent-primary)] ${getSlotAccent(subject)}`}
+                            >
+                              <div className="flex items-start justify-between gap-1">
+                                <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                                  {subject?.name ?? 'Unknown'}
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSlot(slot)}
+                                  aria-label="Delete class slot"
+                                  className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-[var(--text-secondary)] hover:text-red-500 transition shrink-0"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                              <p className="text-[10px] text-[var(--text-secondary)] truncate tabular-nums">
+                                {subject?.type === 'lab' ? 'Lab' : 'Theory'} · {formatTime(slot.start_time)} – {formatTime(slot.end_time)}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
                 </div>
-              )}
-            </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -420,18 +435,20 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
       {modalOpen && (
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4">
           <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-slate-950/60 backdrop-blur-[2px]"
             onClick={() => setModalOpen(false)}
             aria-hidden="true"
           />
 
-          <div className="relative z-10 w-full max-w-xl max-h-[85vh] rounded-2xl bg-white border border-slate-200 shadow-2xl flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
-              <h3 className="text-base font-bold text-slate-900">Add Classes to Timetable</h3>
+          <div className="relative z-10 w-full max-w-xl max-h-[85vh] rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border-subtle)]">
+              <h3 className="text-base font-bold text-[var(--text-primary)]">
+                Add Classes to Timetable
+              </h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100"
+                className="p-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-muted)]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -439,14 +456,14 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
 
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {error && (
-                <div className="flex items-start gap-2 rounded-lg bg-red-50 border border-red-200 p-2.5 text-xs text-red-700">
+                <div className="flex items-start gap-2 rounded-xl bg-red-500/15 border border-red-500/40 p-2.5 text-xs text-red-700 dark:text-red-300">
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
 
               {subjects.length === 0 ? (
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-[var(--text-secondary)]">
                   No subjects yet. Open your <strong>Account sidebar → Manage Subjects</strong> first.
                 </p>
               ) : (
@@ -458,19 +475,19 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
                         key={row.rowId}
                         className={`rounded-xl border p-4 space-y-3 ${
                           collisions.length > 0
-                            ? 'border-red-300 bg-red-50/40'
-                            : 'border-slate-200 bg-slate-50/50'
+                            ? 'border-red-500/50 bg-red-500/10'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]/50'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-600">
+                          <span className="text-xs font-bold text-[var(--text-secondary)]">
                             Class #{index + 1}
                           </span>
                           {drafts.length > 1 && (
                             <button
                               type="button"
                               onClick={() => removeDraft(row.rowId)}
-                              className="p-1 rounded text-slate-400 hover:text-red-600"
+                              className="p-1 rounded text-[var(--text-secondary)] hover:text-red-500"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -480,7 +497,7 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
                         <select
                           value={row.subjectId}
                           onChange={(e) => updateDraft(row.rowId, { subjectId: e.target.value })}
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                          className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-2 text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
                         >
                           {subjects.map((s) => (
                             <option key={s.id} value={s.id}>
@@ -497,10 +514,10 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
                                 key={day.value}
                                 type="button"
                                 onClick={() => toggleDraftDay(row.rowId, day.value)}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
                                   active
-                                    ? 'bg-slate-900 text-white border-slate-900'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                                    ? 'bg-[var(--accent-primary)] text-white border-[var(--accent-primary)]'
+                                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent-primary)]'
                                 }`}
                               >
                                 {day.short}
@@ -515,14 +532,14 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
                             required
                             value={row.startTime}
                             onChange={(e) => updateDraft(row.rowId, { startTime: e.target.value })}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
                           />
                           <input
                             type="time"
                             required
                             value={row.endTime}
                             onChange={(e) => updateDraft(row.rowId, { endTime: e.target.value })}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            className="w-full rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-sm bg-[var(--bg-surface)] text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-primary)]"
                           />
                         </div>
 
@@ -531,7 +548,7 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
                             {collisions.map((msg, i) => (
                               <p
                                 key={i}
-                                className="flex items-start gap-1.5 text-xs font-medium text-red-700"
+                                className="flex items-start gap-1.5 text-xs font-bold text-red-600 dark:text-red-400"
                               >
                                 <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                                 <span>{msg}</span>
@@ -548,7 +565,7 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
                     onClick={() =>
                       setDrafts((prev) => [...prev, makeDraftRow(subjects[0]?.id ?? '')])
                     }
-                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-300 py-2.5 text-xs font-semibold text-slate-700 hover:border-slate-500 hover:bg-slate-50 transition"
+                    className="w-full flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--border-subtle)] py-2.5 text-xs font-bold text-[var(--text-secondary)] hover:border-[var(--accent-primary)] hover:text-[var(--text-primary)] transition"
                   >
                     <Plus className="w-4 h-4" />
                     Add another subject
@@ -558,11 +575,11 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
             </div>
 
             {subjects.length > 0 && (
-              <div className="flex justify-end gap-2 px-5 py-3 border-t border-slate-200 bg-slate-50">
+              <div className="flex justify-end gap-2 px-5 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-muted)]">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-sm font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Cancel
                 </button>
@@ -570,7 +587,7 @@ export function TimetableManager({ onSlotsChanged }: TimetableManagerProps) {
                   type="submit"
                   form="batch-timetable-form"
                   disabled={submitting || hasInvalidDraft}
-                  className="rounded-lg bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="btn-shiny rounded-xl bg-[var(--accent-primary)] px-4 py-1.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : 'Save All Classes'}
                 </button>
