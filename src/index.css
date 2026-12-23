@@ -305,3 +305,86 @@ button:active:not(:disabled) {
 .btn-shiny:hover::after {
   transform: translateX(100%);
 }
+/* ── Timetable Board Dark Mode Fixes ── */
+
+/* Day header row (Monday – Sunday) */
+.dark thead,
+.dark thead tr,
+.dark thead th,
+.dark .bg-slate-50\/80,
+.dark .bg-white\/95,
+.dark .bg-white\/70 {
+  background-color: #0b152a !important;
+  border-color: #1e3159 !important;
+  color: #dbeafe !important;
+}
+
+/* Highlight today's column header (e.g., Wednesday) */
+.dark thead th.bg-indigo-50,
+.dark thead th[class*="bg-indigo"],
+.dark .bg-indigo-50\/60,
+.dark .bg-indigo-50\/70,
+.dark .bg-indigo-50\/80 {
+  background-color: rgba(59, 130, 246, 0.22) !important;
+  color: #93c5fd !important;
+}
+
+/* Today's column cells */
+.dark .bg-indigo-50\/30,
+.dark .bg-indigo-50\/40,
+.dark .bg-indigo-50\/50 {
+  background-color: rgba(30, 58, 138, 0.14) !important;
+}
+
+/* Timetable class event blocks (chemistry, Data Structure, etc.) */
+.dark [class*="bg-red-50"],
+.dark [class*="bg-rose-50"] {
+  background-color: rgba(153, 27, 27, 0.28) !important;
+  border-color: rgba(248, 113, 113, 0.45) !important;
+  color: #fee2e2 !important;
+}
+
+.dark [class*="bg-violet-50"],
+.dark [class*="bg-purple-50"],
+.dark [class*="bg-indigo-50"] {
+  background-color: rgba(67, 56, 202, 0.28) !important;
+  border-color: rgba(129, 140, 248, 0.45) !important;
+  color: #e0e7ff !important;
+}
+
+.dark [class*="bg-emerald-50"],
+.dark [class*="bg-teal-50"],
+.dark [class*="bg-green-50"] {
+  background-color: rgba(6, 95, 70, 0.28) !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+  color: #d1fae5 !important;
+}
+
+.dark [class*="bg-amber-50"],
+.dark [class*="bg-orange-50"],
+.dark [class*="bg-yellow-50"] {
+  background-color: rgba(146, 64, 14, 0.28) !important;
+  border-color: rgba(251, 191, 36, 0.45) !important;
+  color: #fef3c7 !important;
+}
+
+.dark [class*="bg-sky-50"],
+.dark [class*="bg-cyan-50"],
+.dark [class*="bg-blue-50"] {
+  background-color: rgba(7, 89, 133, 0.28) !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  color: #e0f2fe !important;
+}
+
+/* Make the time text inside each class block crisp & readable */
+.dark [class*="bg-red-50"] p,
+.dark [class*="bg-rose-50"] p,
+.dark [class*="bg-violet-50"] p,
+.dark [class*="bg-purple-50"] p,
+.dark [class*="bg-indigo-50"] p,
+.dark [class*="bg-emerald-50"] p,
+.dark [class*="bg-amber-50"] p,
+.dark [class*="bg-sky-50"] p {
+  color: inherit !important;
+  opacity: 0.92;
+}
