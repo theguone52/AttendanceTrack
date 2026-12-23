@@ -5,13 +5,13 @@
   --font-display: 'Doto Variable', 'Doto', monospace;
   --font-mono: 'Doto Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Light Mode: Warm Brown / Red / Yellow Spectrum */
-  --bg-canvas: #fbf5eb;
-  --bg-surface: #fffdf8;
-  --bg-surface-muted: #f3e8d6;
-  --border-subtle: #e0cdb0;
-  --text-primary: #2b1810;
-  --text-secondary: #6e4f3a;
+  /* Light Mode: Warm Espresso / Terracotta / Amber */
+  --bg-canvas: #faf4ea;
+  --bg-surface: #fffdf9;
+  --bg-surface-muted: #f2e6d3;
+  --border-subtle: #dec9ab;
+  --text-primary: #26140c;
+  --text-secondary: #684934;
   --accent-primary: #b93a24;
   --accent-warm: #d99316;
   --grid-line: rgba(139, 94, 52, 0.08);
@@ -20,25 +20,29 @@
 }
 
 .dark {
-  /* Dark Mode: Deep Blueish-Black Theme */
-  --bg-canvas: #050914;
-  --bg-surface: #0b1325;
-  --bg-surface-muted: #111d38;
-  --border-subtle: #1d2d50;
-  --text-primary: #e2ecff;
-  --text-secondary: #8ea4cc;
-  --accent-primary: #4f8ef7;
+  /* Dark Mode: Cyber Midnight HUD */
+  --bg-canvas: #040812;
+  --bg-surface: #0a1224;
+  --bg-surface-muted: #111c36;
+  --border-subtle: #1e3159;
+  --text-primary: #edf3ff;
+  --text-secondary: #9bb3de;
+  --accent-primary: #3b82f6;
+  --accent-cyan: #22d3ee;
   --accent-warm: #f59e0b;
-  --grid-line: rgba(79, 142, 247, 0.09);
-  --glow-a: rgba(56, 189, 248, 0.15);
-  --glow-b: rgba(79, 142, 247, 0.14);
+  --grid-line: rgba(59, 130, 246, 0.11);
+  --glow-a: rgba(34, 211, 238, 0.14);
+  --glow-b: rgba(59, 130, 246, 0.16);
 }
 
+/* ── Global Bold Circular Dot-Matrix Typography ── */
 html,
 body {
   font-family: 'Doto Variable', monospace !important;
-  font-variation-settings: "ROND" 100, "wght" 700;
+  font-variation-settings: "ROND" 100, "wght" 800;
+  font-weight: 800;
   font-size: 16.5px;
+  letter-spacing: 0.03em;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   min-height: 100vh;
@@ -47,18 +51,35 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* ── Futuristic Animated Grid + Drifting Glow Background ── */
+h1,
+h2,
+h3,
+.font-dotted {
+  font-family: 'Doto Variable', monospace !important;
+  font-variation-settings: "ROND" 100, "wght" 900;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+
+.dark h1,
+.dark h2,
+.dark h3,
+.dark .font-dotted {
+  text-shadow: 0 0 16px rgba(59, 130, 246, 0.35);
+}
+
+/* ── Futuristic Animated Grid + Drifting Ambient Glow ── */
 body::before {
   content: '';
   position: fixed;
-  inset: -40px;
+  inset: -44px;
   z-index: -2;
   pointer-events: none;
   background-image:
     linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: 40px 40px;
-  animation: gridDrift 18s linear infinite;
+  background-size: 44px 44px;
+  animation: gridDrift 20s linear infinite;
 }
 
 body::after {
@@ -68,106 +89,177 @@ body::after {
   z-index: -1;
   pointer-events: none;
   background:
-    radial-gradient(600px circle at 15% 20%, var(--glow-a), transparent 60%),
-    radial-gradient(500px circle at 85% 75%, var(--glow-b), transparent 60%);
+    radial-gradient(650px circle at 12% 18%, var(--glow-a), transparent 60%),
+    radial-gradient(550px circle at 88% 82%, var(--glow-b), transparent 60%);
   animation: auroraPulse 10s ease-in-out infinite alternate;
 }
 
 @keyframes gridDrift {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  100% {
-    transform: translate3d(40px, 40px, 0);
-  }
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(44px, 44px, 0); }
 }
 
 @keyframes auroraPulse {
-  0% {
-    opacity: 0.7;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1.06);
-  }
+  0% { opacity: 0.65; transform: scale(1); }
+  100% { opacity: 1; transform: scale(1.06); }
 }
 
-h1,
-h2,
-h3,
-.font-dotted {
-  font-family: 'Doto Variable', monospace !important;
-  font-variation-settings: "ROND" 100, "wght" 800;
-  letter-spacing: 0.04em;
-}
-
-.dark h1,
-.dark h2,
-.dark h3,
-.dark .font-dotted {
-  text-shadow: 0 0 14px rgba(79, 142, 247, 0.28);
-}
-
-/* ── Global Dark Mode Override for Cards, Sidebars, Modals & Inputs ── */
-.dark .bg-white {
+/* ── Global Dark Mode Surface & Text Fixes (Cards, Sidebar, Modals, Timetable) ── */
+.dark .bg-white,
+.dark .bg-white\/80,
+.dark .bg-white\/90 {
   background-color: var(--bg-surface) !important;
+  backdrop-filter: blur(12px);
 }
 
 .dark .bg-slate-50,
-.dark .bg-slate-100 {
+.dark .bg-slate-100,
+.dark .bg-gray-50,
+.dark .bg-gray-100 {
   background-color: var(--bg-surface-muted) !important;
 }
 
-.dark .bg-slate-200 {
-  background-color: #182544 !important;
+.dark .bg-slate-200,
+.dark .bg-gray-200 {
+  background-color: #18274a !important;
+}
+
+/* Fix Timetable day headers & tinted class blocks in dark mode */
+.dark .bg-indigo-50,
+.dark .bg-blue-50,
+.dark .bg-sky-50 {
+  background-color: rgba(30, 58, 138, 0.45) !important;
+}
+
+.dark .bg-red-50,
+.dark .bg-rose-50 {
+  background-color: rgba(127, 29, 29, 0.42) !important;
+}
+
+.dark .bg-emerald-50,
+.dark .bg-green-50 {
+  background-color: rgba(6, 78, 59, 0.42) !important;
+}
+
+.dark .bg-amber-50,
+.dark .bg-yellow-50 {
+  background-color: rgba(120, 53, 15, 0.42) !important;
+}
+
+.dark .bg-purple-50,
+.dark .bg-violet-50 {
+  background-color: rgba(76, 29, 149, 0.42) !important;
 }
 
 .dark .border-slate-100,
 .dark .border-slate-200,
-.dark .border-slate-300 {
+.dark .border-slate-300,
+.dark .border-gray-200 {
   border-color: var(--border-subtle) !important;
 }
 
 .dark .text-slate-900,
-.dark .text-slate-800 {
+.dark .text-slate-800,
+.dark .text-gray-900 {
   color: var(--text-primary) !important;
 }
 
 .dark .text-slate-700,
 .dark .text-slate-600,
-.dark .text-slate-500 {
+.dark .text-slate-500,
+.dark .text-gray-600 {
   color: var(--text-secondary) !important;
 }
 
+/* Make inputs & dropdowns crisp in dark mode */
 .dark input,
 .dark select,
 .dark textarea {
-  background-color: var(--bg-surface-muted) !important;
-  border-color: var(--border-subtle) !important;
-  color: var(--text-primary) !important;
+  background-color: #0f1b33 !important;
+  border-color: #274073 !important;
+  color: #edf3ff !important;
 }
 
-.dark input::placeholder,
-.dark textarea::placeholder {
-  color: #5b729c !important;
+.dark input:focus,
+.dark select:focus,
+.dark textarea:focus {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3) !important;
+  outline: none;
 }
 
+/* ── Futuristic Button Styling ── */
+button {
+  transition: transform 140ms ease, box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease !important;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Dark-mode glowing primary / active buttons */
+.dark button.bg-slate-900,
+.dark button.bg-indigo-600,
+.dark button.bg-blue-600 {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  border: 1px solid rgba(96, 165, 250, 0.55) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 14px rgba(59, 130, 246, 0.35);
+}
+
+.dark button.bg-slate-900:hover,
+.dark button.bg-indigo-600:hover,
+.dark button.bg-blue-600:hover {
+  box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+}
+
+/* Present / Approved buttons — Neon Emerald HUD */
+.dark button.bg-emerald-600,
+.dark button.bg-emerald-500,
+.dark button.bg-green-600 {
+  background: linear-gradient(135deg, #059669, #047857) !important;
+  border: 1px solid rgba(52, 211, 153, 0.65) !important;
+  color: #ecfdf5 !important;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.38);
+}
+
+.dark button.bg-emerald-100,
+.dark button.bg-green-100 {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border: 1px solid rgba(52, 211, 153, 0.45) !important;
+  color: #6ee7b7 !important;
+}
+
+/* Absent / Unapproved buttons — Neon Crimson HUD */
+.dark button.bg-red-600,
+.dark button.bg-red-500,
+.dark button.bg-rose-600 {
+  background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+  border: 1px solid rgba(248, 113, 113, 0.65) !important;
+  color: #fef2f2 !important;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.38);
+}
+
+.dark button.bg-red-100,
+.dark button.bg-rose-100 {
+  background-color: rgba(239, 68, 68, 0.16) !important;
+  border: 1px solid rgba(248, 113, 113, 0.45) !important;
+  color: #fca5a5 !important;
+}
+
+/* Pending / Amber buttons */
+.dark button.bg-amber-100,
+.dark button.bg-yellow-100 {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border: 1px solid rgba(251, 191, 36, 0.45) !important;
+  color: #fcd34d !important;
+}
+
+/* Hover lift for subtle buttons */
 .dark .hover\:bg-slate-50:hover,
 .dark .hover\:bg-slate-100:hover {
-  background-color: #172546 !important;
-}
-
-.dark .bg-red-50 {
-  background-color: rgba(127, 29, 29, 0.28) !important;
-}
-
-.dark .bg-emerald-50 {
-  background-color: rgba(6, 78, 59, 0.28) !important;
-}
-
-.dark .bg-indigo-50 {
-  background-color: rgba(49, 46, 129, 0.28) !important;
+  background-color: #17274a !important;
+  border-color: #3b82f6 !important;
 }
 
 .tabular-nums {
@@ -188,7 +280,7 @@ h3,
 }
 
 .animate-blur-in {
-  animation: blurIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: blurIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .btn-shiny {
