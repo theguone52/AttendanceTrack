@@ -104,7 +104,7 @@ body::after {
   100% { opacity: 1; transform: scale(1.06); }
 }
 
-/* ── Global Dark Mode Surface & Text Fixes (Cards, Sidebar, Modals, Timetable) ── */
+/* ── Global Dark Mode Surface & Text Fixes (Cards, Sidebar, Modals) ── */
 .dark .bg-white,
 .dark .bg-white\/80,
 .dark .bg-white\/90 {
@@ -124,7 +124,6 @@ body::after {
   background-color: #18274a !important;
 }
 
-/* Fix Timetable day headers & tinted class blocks in dark mode */
 .dark .bg-indigo-50,
 .dark .bg-blue-50,
 .dark .bg-sky-50 {
@@ -169,6 +168,31 @@ body::after {
 .dark .text-slate-500,
 .dark .text-gray-600 {
   color: var(--text-secondary) !important;
+}
+
+/* ── Keep Progress Bar Segments & Legend Dots Identical to Light Mode ── */
+.dark .bg-emerald-500,
+.dark .bg-emerald-600 {
+  background-color: #10b981 !important;
+}
+
+.dark .bg-sky-500,
+.dark .bg-blue-500 {
+  background-color: #0ea5e9 !important;
+}
+
+.dark .bg-amber-400,
+.dark .bg-amber-500,
+.dark .bg-yellow-400,
+.dark .bg-yellow-500 {
+  background-color: #f59e0b !important;
+}
+
+.dark .bg-rose-500,
+.dark .bg-red-500,
+.dark .bg-rose-200,
+.dark .bg-red-200 {
+  background-color: #f43f5e !important;
 }
 
 /* Make inputs & dropdowns crisp in dark mode */
@@ -305,106 +329,33 @@ button:active:not(:disabled) {
 .btn-shiny:hover::after {
   transform: translateX(100%);
 }
-/* ── Timetable Board Dark Mode Fixes ── */
-
-/* Day header row (Monday – Sunday) */
-.dark thead,
-.dark thead tr,
-.dark thead th,
-.dark .bg-slate-50\/80,
-.dark .bg-white\/95,
-.dark .bg-white\/70 {
-  background-color: #0b152a !important;
-  border-color: #1e3159 !important;
-  color: #dbeafe !important;
+/* Keep progress bar segments & legend dots identical to Light Mode */
+.dark .bg-emerald-500,
+.dark .bg-emerald-600 {
+  background-color: #10b981 !important;
 }
 
-/* Highlight today's column header (e.g., Wednesday) */
-.dark thead th.bg-indigo-50,
-.dark thead th[class*="bg-indigo"],
-.dark .bg-indigo-50\/60,
-.dark .bg-indigo-50\/70,
-.dark .bg-indigo-50\/80 {
-  background-color: rgba(59, 130, 246, 0.22) !important;
-  color: #93c5fd !important;
+.dark .bg-sky-500,
+.dark .bg-blue-500 {
+  background-color: #0ea5e9 !important;
 }
 
-/* Today's column cells */
-.dark .bg-indigo-50\/30,
-.dark .bg-indigo-50\/40,
-.dark .bg-indigo-50\/50 {
-  background-color: rgba(30, 58, 138, 0.14) !important;
+.dark .bg-amber-400,
+.dark .bg-amber-500,
+.dark .bg-yellow-400,
+.dark .bg-yellow-500 {
+  background-color: #f59e0b !important;
 }
 
-/* Timetable class event blocks (chemistry, Data Structure, etc.) */
-.dark [class*="bg-red-50"],
-.dark [class*="bg-rose-50"] {
-  background-color: rgba(153, 27, 27, 0.28) !important;
-  border-color: rgba(248, 113, 113, 0.45) !important;
-  color: #fee2e2 !important;
+.dark .bg-rose-500,
+.dark .bg-red-500,
+.dark .bg-rose-200,
+.dark .bg-red-200 {
+  background-color: #f43f5e !important;
 }
 
-.dark [class*="bg-violet-50"],
-.dark [class*="bg-purple-50"],
-.dark [class*="bg-indigo-50"] {
-  background-color: rgba(67, 56, 202, 0.28) !important;
-  border-color: rgba(129, 140, 248, 0.45) !important;
-  color: #e0e7ff !important;
-}
-
-.dark [class*="bg-emerald-50"],
-.dark [class*="bg-teal-50"],
-.dark [class*="bg-green-50"] {
-  background-color: rgba(6, 95, 70, 0.28) !important;
-  border-color: rgba(52, 211, 153, 0.45) !important;
-  color: #d1fae5 !important;
-}
-
-.dark [class*="bg-amber-50"],
-.dark [class*="bg-orange-50"],
-.dark [class*="bg-yellow-50"] {
-  background-color: rgba(146, 64, 14, 0.28) !important;
-  border-color: rgba(251, 191, 36, 0.45) !important;
-  color: #fef3c7 !important;
-}
-
-.dark [class*="bg-sky-50"],
-.dark [class*="bg-cyan-50"],
-.dark [class*="bg-blue-50"] {
-  background-color: rgba(7, 89, 133, 0.28) !important;
-  border-color: rgba(56, 189, 248, 0.45) !important;
-  color: #e0f2fe !important;
-}
-
-/* Make the time text inside each class block crisp & readable */
-.dark [class*="bg-red-50"] p,
-.dark [class*="bg-rose-50"] p,
-.dark [class*="bg-violet-50"] p,
-.dark [class*="bg-purple-50"] p,
-.dark [class*="bg-indigo-50"] p,
-.dark [class*="bg-emerald-50"] p,
-.dark [class*="bg-amber-50"] p,
-.dark [class*="bg-sky-50"] p {
-  color: inherit !important;
-  opacity: 0.92;
-}
-/* Fix Timetable day header row in dark mode */
-.dark div:has(> div.p-2\.5.text-center.border-l) {
-  background-color: #0b152a !important;
-  background-image: none !important;
-  border-color: #1e3159 !important;
-}
-
-/* Override the corner cell + all day cells directly */
-.dark div:has(> div.p-2\.5.text-center.border-l) > div {
-  background-color: #0b152a !important;
-  border-color: #1e3159 !important;
-  color: #dbeafe !important;
-}
-
-/* Keep today's column (Wednesday) highlighted cleanly */
-.dark div:has(> div.p-2\.5.text-center.border-l) > div[class*="indigo"],
-.dark div:has(> div.p-2\.5.text-center.border-l) > div[class*="blue"] {
-  background-color: rgba(59, 130, 246, 0.25) !important;
-  color: #93c5fd !important;
+/* Keep the 75% threshold marker visible */
+.dark .bg-slate-900.w-0\.5,
+.dark .bg-slate-800.w-0\.5 {
+  background-color: #0f172a !important;
 }
